@@ -1,0 +1,130 @@
+<div id="viewForm">
+  <form id="wargaForm">
+    <div style="margin-bottom:14px;">
+      <label>Jenis Pengajuan</label>
+      <select id="jenisPengajuan" onchange="toggleMode()">
+        <option value="baru">Input Data Warga Baru / Pendataan Awal</option>
+        <option value="update">Update / Perbarui Data KK &amp; Anggota Lama</option>
+      </select>
+    </div>
+
+    <div class="auth-box">
+      <div class="row" style="margin-bottom:6px;">
+        <div class="col" style="flex:2;">
+          <label id="labelIdentitasAkses">NIK Warga / Pemilik Rumah (16 Digit Angka) *</label>
+          <input type="text" inputmode="numeric" id="nikAkses" maxlength="16" placeholder="Wajib 16 digit NIK" required>
+        </div>
+        <div class="col">
+          <label id="labelPin">Buat PIN Keamanan (6 Digit) *</label>
+          <input type="password" inputmode="numeric" id="pinAkses" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit angka" required>
+        </div>
+      </div>
+
+      <div id="adminOverrideBox" class="hidden" style="margin-top:8px; padding-top:8px; border-top:1px dashed #9ec5fe;">
+        <label style="color:#084298;">NIK / No. HP Pengurus Paguyuban (Opsional — diisi hanya jika dibuka oleh Pengurus)</label>
+        <input type="text" inputmode="numeric" id="nikAdminOverride" maxlength="16" pattern="(\d{16}|0\d{9,12})" placeholder="Kosongkan jika diisi oleh warga sendiri">
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px;">
+        <small class="hint" id="pinHelp">Buat 6 digit angka rahasia untuk mengunci &amp; mengakses layanan portal.</small>
+        <button type="button" class="btn btn-blue btn-sm hidden" id="btnCari" onclick="cekDataLama()">Buka &amp; Tarik Data</button>
+      </div>
+    </div>
+
+    <div id="formContentArea">
+      <div class="sec-title"><span id="secTitleUtama">1. Data Utama Hunian &amp; Kartu Keluarga (KK)</span></div>
+
+      <div style="margin-bottom:12px;">
+        <label>Status Hunian *</label>
+        <select id="hunian" onchange="onHunianChange()" required></select>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label id="lblNomorKK">Nomor Kartu Keluarga Utama (16 Digit Angka) *</label>
+        <input type="text" inputmode="numeric" id="nomorKK" maxlength="16" minlength="16" pattern="\d{16}" oninput="sinkronKKUtamaKeAnggota1()" placeholder="Wajib 16 digit Nomor KK" required>
+      </div>
+
+      <div class="row">
+        <div class="col" style="max-width:130px;">
+          <label>Blok *</label>
+          <select id="blok" onchange="updateDropdownRumah('blok', 'noRumah')" required></select>
+        </div>
+        <div class="col" style="max-width:140px;">
+          <label>No. Rumah *</label>
+          <select id="noRumah" required></select>
+        </div>
+        <div class="col">
+          <label id="lblNamaUtama">Nama Kepala Keluarga *</label>
+          <input type="text" id="nama" placeholder="Sesuai KK / KTP" required>
+        </div>
+      </div>
+
+      <div id="wrapHpPemilik" class="hidden" style="margin-bottom:12px;">
+        <label>No. HP Pemilik Rumah (10–13 Angka) *</label>
+        <input type="tel" inputmode="numeric" id="hpPemilik" minlength="10" maxlength="13" pattern="\d{10,13}" placeholder="Contoh: 081234567890">
+      </div>
+
+      <div id="alamatAsalUtamaBox" style="background:#f8f9fa; border:1px solid #dee2e6; padding:12px; border-radius:8px; margin-bottom:12px;">
+        <label style="color:#146c43; margin-bottom:8px;">Alamat Sesuai Kartu Keluarga (KK) *</label>
+        <div class="row">
+          <div class="col">
+            <label>Provinsi *</label>
+            <select id="asalProvinsi" onchange="onWilayahChange('utama', 'provinsi')"></select>
+          </div>
+          <div class="col">
+            <label>Kabupaten / Kota *</label>
+            <select id="asalKabKota" onchange="onWilayahChange('utama', 'kota')"></select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="col">
+            <label>Kecamatan *</label>
+            <select id="asalKecamatan" onchange="onWilayahChange('utama', 'kecamatan')"></select>
+          </div>
+          <div class="col">
+            <label>Kelurahan / Desa *</label>
+            <select id="asalKelurahan"></select>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:0;">
+          <div class="col" style="flex:2;">
+            <label>Alamat Jalan / Dusun / Perumahan *</label>
+            <input type="text" id="asalAlamat" placeholder="Contoh: Perum Patra Grande Blok M1 No. 05">
+          </div>
+          <div class="col" style="max-width:95px;">
+            <label>RT *</label>
+            <input type="text" inputmode="numeric" id="asalRT" maxlength="4" placeholder="001">
+          </div>
+          <div class="col" style="max-width:95px;">
+            <label>RW *</label>
+            <input type="text" inputmode="numeric" id="asalRW" maxlength="4" placeholder="002">
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label id="lblFileUtama">Foto / Scan Kartu Keluarga (JPG/PNG/PDF)</label>
+        <input type="file" id="fileKK" accept=".jpg,.jpeg,.png,.pdf">
+        <small class="hint" id="hintFileUtama">Maksimal 5 MB. Wajib diunggah saat pendaftaran baru (opsional saat update jika berkas tidak berubah).</small>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label>Keterangan Tambahan</label>
+        <input type="text" id="keterangan" placeholder="Opsional (misal: penambahan anggota lahir, pindah, dll)">
+      </div>
+
+      <div id="sectionAnggotaWrapper">
+        <div class="sec-title">
+          <span>2. Daftar Anggota Keluarga (Anggota #1 = Kepala Keluarga)</span>
+          <button type="button" class="btn btn-blue btn-sm" id="btnTambahAnggota" onclick="tambahBarisAnggota()">+ Tambah Anggota</button>
+        </div>
+        <div id="anggotaContainer"></div>
+      </div>
+
+      <div style="display:flex; gap:10px; margin-top:15px;">
+        <button type="button" class="btn hidden" id="btnBatalUpdate" style="background:#6c757d; color:#fff; flex:1; padding:11px; font-size:15px;" onclick="batalUpdateForm()">Batal / Tutup Form</button>
+        <button type="submit" class="btn btn-green" id="btnSubmit" style="margin-top:0; flex:2;">Simpan Data Warga</button>
+      </div>
+    </div>
+  </form>
+</div>

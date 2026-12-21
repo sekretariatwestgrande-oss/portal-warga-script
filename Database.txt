@@ -1,0 +1,210 @@
+================================================================================
+STRUKTUR DATABASE PORTAL WARGA PAGUYUBAN PATRA GRANDE
+Sistem Pembacaan/Penulisan: Berbasis Nama Header Kolom (Baris 1)
+Total File Spreadsheet: 4 File (14 Tab)
+================================================================================
+
+--------------------------------------------------------------------------------
+1. SPREADSHEET UTAMA: "Portal Warga Grande" (Terikat dengan Google Apps Script)
+--------------------------------------------------------------------------------
+
+[TAB 1.1] Konfigurasi (3 Kolom)
+Fungsi: Menyimpan ID File Spreadsheet, ID Folder Google Drive, dan URL Icon.
+Daftar Header (Baris 1):
+- Kolom A : Kunci_Konfigurasi
+- Kolom B : Nilai_ID
+- Kolom C : Keterangan
+
+Daftar Kunci Wajib pada Kolom A:
+1. LOGO_FORM_ID      -> ID File Gambar Logo di Header Form
+2. ICON_APP_URL      -> Direct Link PNG untuk Icon Tab Browser (Favicon)
+3. WARGA_SHEET_ID    -> ID File Spreadsheet DataKK & Anggota
+4. WARGA_FOLDER_ID   -> ID Folder Google Drive Arsip Scan KK & KTP
+5. IPL_SHEET_ID      -> ID File Spreadsheet Pembayaran IPL
+6. IPL_FOLDER_ID     -> ID Folder Google Drive Bukti Transfer IPL
+7. LAPORAN_SHEET_ID  -> ID File Spreadsheet Laporan Warga & Peminjaman Inventaris
+8. LAPORAN_FOLDER_ID -> ID Folder Google Drive Foto Laporan Warga
+
+[TAB 1.2] MasterBlok (3 Kolom)
+Fungsi: Mengatur pilihan Blok dan rentang Nomor Rumah pada dropdown form.
+Daftar Header (Baris 1):
+- Kolom A : Blok
+- Kolom B : No_Min
+- Kolom C : No_Max
+
+[TAB 1.3] MasterHunian (2 Kolom)
+Fungsi: Mengatur pilihan Status Hunian. Jika Kolom B bernilai "YA" atau nama diawali
+        "Pemilik Rumah", bagian Anggota Keluarga & Alamat KK otomatis disembunyikan.
+Daftar Header (Baris 1):
+- Kolom A : Status_Hunian
+- Kolom B : Mode_Pemilik_Non_Domisili
+
+[TAB 1.4] MasterLaporan (2 Kolom)
+Fungsi: Mengatur jenis kategori laporan warga & daftar Role yang berhak menanggapi
+        (pisahkan dengan koma jika lebih dari satu Role).
+Daftar Header (Baris 1):
+- Kolom A : Jenis_Laporan
+- Kolom B : Role_Penanggung_Jawab
+
+[TAB 1.5] MasterInventaris (4 Kolom)
+Fungsi: Daftar barang aset paguyuban yang dapat dipinjam oleh warga.
+Daftar Header (Baris 1):
+- Kolom A : Kode_Barang
+- Kolom B : Nama_Barang
+- Kolom C : Stok_Total
+- Kolom D : Keterangan
+
+[TAB 1.6] AdminPaguyuban (6 Kolom)
+Fungsi: Data pengurus yang berhak mengakses Dashboard Pengurus.
+        Role resmi: Super Admin, Kependudukan, Bendahara, Keamanan, Sarana, Inventaris.
+Daftar Header (Baris 1):
+- Kolom A : NIK_Admin          (Format: Teks Biasa, 16 digit)
+- Kolom B : No_HP_Admin        (Format: Teks Biasa, 10-13 digit awalan 08)
+- Kolom C : Nama_Pengurus
+- Kolom D : Jabatan
+- Kolom E : PIN_Admin          (Format: Teks Biasa, 6 digit)
+- Kolom F : Role
+
+[TAB 1.7] PinWarga (6 Kolom)
+Fungsi: Pusat autentikasi login ganda warga (NIK + PIN atau No. HP + PIN).
+Daftar Header (Baris 1):
+- Kolom A : NIK                (Format: Teks Biasa, 16 digit)
+- Kolom B : No_HP              (Format: Teks Biasa, 10-13 digit awalan 08)
+- Kolom C : Nomor_KK           (Format: Teks Biasa, 16 digit)
+- Kolom D : Nama_Warga
+- Kolom E : PIN_Akses          (Format: Teks Biasa, 6 digit)
+- Kolom F : Terakhir_Diubah
+
+[TAB 1.8] LogPerubahan (7 Kolom)
+Fungsi: Jejak audit otomatis setiap input, update, maupun perubahan/reset PIN.
+Daftar Header (Baris 1):
+- Kolom A : Waktu_Aksi
+- Kolom B : NIK_Pelaku
+- Kolom C : Nama_Pelaku
+- Kolom D : Peran_Pelaku
+- Kolom E : Jenis_Aksi
+- Kolom F : Nomor_KK_Terdampak
+- Kolom G : Keterangan_Detail
+
+
+--------------------------------------------------------------------------------
+2. SPREADSHEET DATABASE WARGA (ID dari kunci: WARGA_SHEET_ID)
+--------------------------------------------------------------------------------
+
+[TAB 2.1] DataKK (18 Kolom)
+Fungsi: Menyimpan data utama hunian, Kartu Keluarga, atau Pemilik Rumah.
+Daftar Header (Baris 1):
+- Kolom A : Timestamp
+- Kolom B : Blok
+- Kolom C : No_Rumah           (Format: Teks Biasa, 2 digit)
+- Kolom D : Nomor_KK           (Format: Teks Biasa, 16 digit KK Utama / NIK Pemilik)
+- Kolom E : Nama_Kepala_Keluarga
+- Kolom F : Status_Hunian
+- Kolom G : Status_KTP
+- Kolom H : Jumlah_Anggota
+- Kolom I : No_HP              (Format: Teks Biasa, No. HP Anggota #1 / Pemilik)
+- Kolom J : Link_File_KK
+- Kolom K : Keterangan
+- Kolom L : Alamat_Asal
+- Kolom M : RT_Asal            (Format: Teks Biasa)
+- Kolom N : RW_Asal            (Format: Teks Biasa)
+- Kolom O : Kelurahan_Asal
+- Kolom P : Kecamatan_Asal
+- Kolom Q : KabKota_Asal
+- Kolom R : Provinsi_Asal
+
+[TAB 2.2] AnggotaKeluarga (22 Kolom)
+Fungsi: Menyimpan rincian setiap anggota keluarga (Anggota #1 = Kepala Keluarga).
+Daftar Header (Baris 1):
+- Kolom A : Timestamp
+- Kolom B : Nomor_KK_Utama     (Format: Teks Biasa, 16 digit)
+- Kolom C : Blok
+- Kolom D : No_Rumah           (Format: Teks Biasa)
+- Kolom E : NIK                (Format: Teks Biasa, 16 digit)
+- Kolom F : No_KK_Anggota      (Format: Teks Biasa, diisi jika beda KK dengan KK Utama)
+- Kolom G : Nama_Lengkap
+- Kolom H : Jenis_Kelamin
+- Kolom I : Tempat_Lahir
+- Kolom J : Tanggal_Lahir      (Format: Teks Biasa, dd/mm/yyyy)
+- Kolom K : Hubungan
+- Kolom L : Pekerjaan
+- Kolom M : No_HP_Anggota      (Format: Teks Biasa)
+- Kolom N : Link_File_KTP
+- Kolom O : Link_KK_Anggota
+- Kolom P : Alamat_Asal
+- Kolom Q : RT_Asal            (Format: Teks Biasa)
+- Kolom R : RW_Asal            (Format: Teks Biasa)
+- Kolom S : Kelurahan_Asal
+- Kolom T : Kecamatan_Asal
+- Kolom U : KabKota_Asal
+- Kolom V : Provinsi_Asal
+
+[TAB 2.3 & 2.4] Backup_DataKK (19 Kolom) & Backup_AnggotaKeluarga (23 Kolom)
+Fungsi: Arsip otomatis riwayat data lama sebelum ditimpa oleh proses Update.
+Struktur: Sama persis dengan DataKK / AnggotaKeluarga, diawali 1 kolom tambahan
+          di Kolom A bernama "Waktu_dan_Pelaku_Perubahan".
+
+
+--------------------------------------------------------------------------------
+3. SPREADSHEET PEMBAYARAN IPL (ID dari kunci: IPL_SHEET_ID)
+--------------------------------------------------------------------------------
+
+[TAB 3.1] DataIPL (16 Kolom)
+Fungsi: Menyimpan seluruh konfirmasi pembayaran IPL dan status verifikasi Bendahara.
+Daftar Header (Baris 1):
+- Kolom A : ID_Transaksi
+- Kolom B : Timestamp
+- Kolom C : NIK_Warga          (Format: Teks Biasa, 16 digit)
+- Kolom D : Blok
+- Kolom E : No_Rumah           (Format: Teks Biasa)
+- Kolom F : Nama_Pengirim
+- Kolom G : No_WA              (Format: Teks Biasa)
+- Kolom H : Tgl_Transfer       (Format: Teks Biasa, dd/mm/yyyy)
+- Kolom I : Jam_Transfer       (Format: Teks Biasa, HH:MM)
+- Kolom J : Periode_IPL        (Format: Teks Biasa, MM/YYYY)
+- Kolom K : Metode_Bayar
+- Kolom L : Nominal_Transfer   (Format: Angka)
+- Kolom M : Keterangan
+- Kolom N : Link_Bukti
+- Kolom O : Status_Verifikasi
+- Kolom P : Verifikator
+
+
+--------------------------------------------------------------------------------
+4. SPREADSHEET LAPORAN & PEMINJAMAN (ID dari kunci: LAPORAN_SHEET_ID)
+--------------------------------------------------------------------------------
+
+[TAB 4.1] DataLaporan (12 Kolom)
+Fungsi: Menyimpan pengaduan warga dan hasil tindak lanjut pengurus terkait.
+Daftar Header (Baris 1):
+- Kolom A : ID_Laporan
+- Kolom B : Timestamp
+- Kolom C : NIK_Pelapor        (Format: Teks Biasa, 16 digit)
+- Kolom D : Blok
+- Kolom E : No_Rumah           (Format: Teks Biasa)
+- Kolom F : Nama_Pelapor
+- Kolom G : Kategori
+- Kolom H : Isi_Laporan
+- Kolom I : Link_Foto
+- Kolom J : Status_Tindak_Lanjut
+- Kolom K : Hasil_Tindak_Lanjut
+- Kolom L : Petugas_Penanggung_Jawab
+
+[TAB 4.2] DataPeminjaman (14 Kolom)
+Fungsi: Menyimpan pengajuan peminjaman barang inventaris dan status persetujuan.
+Daftar Header (Baris 1):
+- Kolom A : ID_Pinjam
+- Kolom B : Timestamp
+- Kolom C : NIK_Peminjam       (Format: Teks Biasa, 16 digit)
+- Kolom D : Blok
+- Kolom E : No_Rumah           (Format: Teks Biasa)
+- Kolom F : Nama_Peminjam
+- Kolom G : Barang_Dipinjam
+- Kolom H : Jumlah             (Format: Angka)
+- Kolom I : Tgl_Mulai          (Format: Teks Biasa, dd/mm/yyyy)
+- Kolom J : Tgl_Selesai        (Format: Teks Biasa, dd/mm/yyyy)
+- Kolom K : Keperluan
+- Kolom L : Status_Pinjam
+- Kolom M : Petugas_Verifikasi
+- Kolom N : Catatan_Petugas
+================================================================================

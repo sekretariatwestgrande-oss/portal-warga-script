@@ -1,0 +1,436 @@
+<script>
+  let cachedDashList = [];
+  let cachedIplList = [];
+  let cachedLapList = [];
+  let cachedInvList = [];
+  let activeAdminSession = { nik: '', pin: '', role: '', isSuper: false, canIpl: false, canWarga: false, canInventaris: false };
+
+  function switchDashSub(sub) {
+    ['dashSubIpl', 'dashSubLap', 'dashSubInv', 'dashSubWarga', 'dashSubAdmin'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    ['subIplBtn', 'subLapBtn', 'subInvBtn', 'subWargaBtn', 'subAdminBtn'].forEach(id => document.getElementById(id).classList.remove('active'));
+    if (sub === 'ipl') { document.getElementById('dashSubIpl').classList.remove('hidden'); document.getElementById('subIplBtn').classList.add('active'); }
+    if (sub === 'lap') { document.getElementById('dashSubLap').classList.remove('hidden'); document.getElementById('subLapBtn').classList.add('active'); }
+    if (sub === 'inv') { document.getElementById('dashSubInv').classList.remove('hidden'); document.getElementById('subInvBtn').classList.add('active'); }
+    if (sub === 'warga') { document.getElementById('dashSubWarga').classList.remove('hidden'); document.getElementById('subWargaBtn').classList.add('active'); }
+    if (sub === 'admin') { document.getElementById('dashSubAdmin').classList.remove('hidden'); document.getElementById('subAdminBtn').classList.add('active'); }
+  }
+
+  function muatDashboard() {
+    const idAdmin = document.getElementById('adminNikInput').value.trim();
+    const pin = document.getElementById('adminPinInput').value.trim();
+    if (!isNikOrHpValid(idAdmin) || !/^\d{6}$/.test(pin)) { alert('Masukkan NIK (16 digit) atau No. HP (08...) beserta 6 digit PIN.'); return; }
+    const btn = document.getElementById('btnDashLogin'); btn.disabled = true; btn.textContent = 'Memuat...';
+    google.script.run
+      .withSuccessHandler(function(res) {
+        btn.disabled = false; btn.textContent = 'Buka Dashboard';
+        if (!res || !res.success) { alert(res ? res.message : 'Gagal memuat data dashboard.'); return; }
+
+        const u = res.currentUser;
+        activeAdminSession = {
+          nik: u.nik, pin: pin, role: u.role,
+          isSuper: u.isSuper, canIpl: u.canIpl, canWarga: u.canWarga, canInventaris: u.canInventaris
+        };
+
+        document.getElementById('dashLoginBox').classList.add('hidden');
+        document.getElementById('dashContent').classList.remove('hidden');
+        document.getElementById('adminBadge').textContent = `${u.nama} (${u.jabatan} • ${u.role})`;
+
+        // Buka tab default sesuai peran pengurus (semua tab tetap terlihat & bisa diakses)
+        if (u.role === 'Keamanan' || u.role === 'Sarana') switchDashSub('lap');
+        else if (u.role === 'Inventaris') switchDashSub('inv');
+        else if (u.role === 'Kependudukan') switchDashSub('warga');
+        else switchDashSub('ipl');
+
+        document.getElementById('adminPanelTitle').textContent = u.isSuper
+          ? 'Kelola Akses Admin / Pengurus Paguyuban (Mode Super Admin)'
+          : 'Ubah Profil & PIN Pribadi Pengurus';
+        document.getElementById('admFormRole').disabled = !u.isSuper;
+        if (!u.isSuper) document.getElementById('btnResetAdminForm').classList.add('hidden');
+        else document.getElementById('btnResetAdminForm').classList.remove('hidden');
+
+        const s = res.stats;
+        const grid = document.getElementById('statGrid'); grid.innerHTML = '';
+        const items = [
+          [s.iplPending, 'IPL Menunggu Verif'], [s.iplValid, 'IPL Terverifikasi'],
+          [s.lapBaru, 'Laporan Baru'], [s.lapProses, 'Laporan Diproses'], [s.lapSelesai, 'Laporan Selesai'],
+          [s.invPending, 'Pinjam Menunggu'], [s.invAktif, 'Barang Dipinjam'],
+          [s.totalKK, 'Total KK / Pemilik'], [s.totalJiwa, 'Total Jiwa'],
+          [s.laki + ' / ' + s.perempuan, 'Laki / Perempuan'], [s.lansia + ' / ' + s.anak, 'Lansia / Anak']
+        ];
+        items.forEach(it => {
+          const b = document.createElement('div'); b.className = 'stat-box';
+          const n = document.createElement('div'); n.className = 'stat-num'; n.textContent = it.at(0);
+          const l = document.createElement('div'); l.className = 'stat-lbl'; l.textContent = it.at(1);
+          b.appendChild(n); b.appendChild(l); grid.appendChild(b);
+        });
+
+        cachedIplList = res.listIPL || []; renderTabelIpl(cachedIplList);
+        cachedLapList = res.listLaporan || []; renderTabelLap(cachedLapList);
+        cachedInvList = res.listInventaris || []; renderTabelInv(cachedInvList);
+        cachedDashList = res.listKK || []; renderTabelDash(cachedDashList);
+        renderTabelAdmin(res.listAdmin || [], u.isSuper);
+        if (!u.isSuper && res.listAdmin && res.listAdmin.length > 0) isiFormAdmin(res.listAdmin.at(0));
+      })
+      .withFailureHandler(function(err) {
+        btn.disabled = false; btn.textContent = 'Buka Dashboard';
+        alert('Gagal terhubung ke server: ' + err.message);
+      })
+      .getDashboardData(idAdmin, pin);
+  }
+
+  function renderTabelIpl(list) {
+    const tbody = document.getElementById('iplTableBody'); tbody.innerHTML = '';
+    list.forEach(item => {
+      const tr = document.createElement('tr');
+      const tdId = document.createElement('td'); tdId.textContent = `${item.idTrx} (${item.tglTransfer} ${item.jamTransfer})`; tr.appendChild(tdId);
+      const tdBlok = document.createElement('td'); tdBlok.textContent = `${item.blok}-${item.noRumah}`; tr.appendChild(tdBlok);
+      const tdPer = document.createElement('td'); tdPer.style.fontWeight = 'bold'; tdPer.textContent = item.periode || '-'; tr.appendChild(tdPer);
+      const tdNama = document.createElement('td'); tdNama.textContent = `${item.nama} (${item.noWa})`; tr.appendChild(tdNama);
+
+      const tdNom = document.createElement('td');
+      tdNom.textContent = 'Rp ' + Number(String(item.nominal || '0').replace(/\D/g, '')).toLocaleString('id-ID');
+      tr.appendChild(tdNom);
+
+      const tdVia = document.createElement('td');
+      tdVia.textContent = item.metode + (item.keterangan && item.keterangan !== '-' ? ' • ' + item.keterangan : '');
+      tr.appendChild(tdVia);
+
+      const tdBukti = document.createElement('td');
+      if (item.linkBukti) {
+        const a = document.createElement('a'); a.href = item.linkBukti; a.target = '_blank'; a.textContent = 'Lihat Bukti'; tdBukti.appendChild(a);
+      } else tdBukti.textContent = '-';
+      tr.appendChild(tdBukti);
+
+      const tdSt = document.createElement('td');
+      const sp = document.createElement('span');
+      sp.className = 'badge ' + (item.status === 'Terverifikasi' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
+      sp.textContent = item.status + (item.verifikator && item.verifikator !== '-' ? ' • ' + item.verifikator : '');
+      tdSt.appendChild(sp); tr.appendChild(tdSt);
+
+      const tdAksi = document.createElement('td');
+      const btnOk = document.createElement('button'); btnOk.type = 'button'; btnOk.className = 'btn btn-blue btn-sm'; btnOk.textContent = 'Terima'; btnOk.style.marginRight = '4px';
+      const btnNo = document.createElement('button'); btnNo.type = 'button'; btnNo.className = 'btn btn-red btn-sm'; btnNo.textContent = 'Tolak';
+
+      if (!activeAdminSession.canIpl) {
+        btnOk.disabled = true; btnNo.disabled = true;
+        btnOk.style.opacity = '0.45'; btnNo.style.opacity = '0.45';
+        btnOk.style.cursor = 'not-allowed'; btnNo.style.cursor = 'not-allowed';
+        btnOk.title = 'Hanya Bendahara / Super Admin'; btnNo.title = 'Hanya Bendahara / Super Admin';
+      } else {
+        btnOk.onclick = function() { prosesVerifIpl(item.idTrx, 'Terverifikasi', item.periode); };
+        btnNo.onclick = function() { prosesVerifIpl(item.idTrx, 'Ditolak', item.periode); };
+      }
+      tdAksi.appendChild(btnOk); tdAksi.appendChild(btnNo); tr.appendChild(tdAksi);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function filterTabelIpl() {
+    const q = document.getElementById('searchIpl').value.toLowerCase();
+    const st = document.getElementById('filterStatusIpl').value;
+    renderTabelIpl(cachedIplList.filter(item => {
+      const matchText = (item.blok + '-' + item.noRumah).toLowerCase().includes(q) || item.nama.toLowerCase().includes(q) || item.idTrx.toLowerCase().includes(q);
+      const matchStatus = (st === 'ALL' || item.status === st);
+      return matchText && matchStatus;
+    }));
+  }
+
+  function prosesVerifIpl(idTrx, statusBaru, periodeSaatIni) {
+    let periodeFinal = periodeSaatIni || '';
+    if (statusBaru === 'Terverifikasi') {
+      const inputPeriode = prompt(
+        `Verifikasi transaksi ${idTrx}.\nPeriode IPL tercatat: ${periodeSaatIni}\n\nKlik OK jika sudah sesuai, atau ketik periode koreksi (format MM/YYYY, misal 01/2027):`,
+        periodeSaatIni
+      );
+      if (inputPeriode === null) return;
+      if (!/^\d{2}\/\d{4}$/.test(inputPeriode.trim())) { alert('Format periode wajib MM/YYYY (contoh: 12/2026)!'); return; }
+      periodeFinal = inputPeriode.trim();
+    } else {
+      if (!confirm(`Tolak transaksi ${idTrx} (Periode ${periodeSaatIni})?`)) return;
+    }
+    google.script.run.withSuccessHandler(function(res) {
+      alert(res.message);
+      if (res.success) { document.getElementById('adminPinInput').value = activeAdminSession.pin; muatDashboard(); }
+    }).verifikasiStatusIPL(activeAdminSession.nik, activeAdminSession.pin, idTrx, statusBaru, periodeFinal);
+  }
+
+  function renderTabelLap(list) {
+    const tbody = document.getElementById('lapTableBody'); tbody.innerHTML = '';
+    list.forEach(item => {
+      const tr = document.createElement('tr');
+      const tdId = document.createElement('td'); tdId.textContent = `${item.idLap} (${item.waktu})`; tr.appendChild(tdId);
+      const tdPel = document.createElement('td'); tdPel.textContent = `${item.blok}-${item.noRumah} • ${item.nama}`; tr.appendChild(tdPel);
+      const tdIsi = document.createElement('td'); tdIsi.textContent = `[${item.kategori}] ${item.isi}`; tr.appendChild(tdIsi);
+
+      const tdFoto = document.createElement('td');
+      if (item.linkFoto) { const a = document.createElement('a'); a.href = item.linkFoto; a.target = '_blank'; a.textContent = 'Lihat Foto'; tdFoto.appendChild(a); }
+      else tdFoto.textContent = '-';
+      tr.appendChild(tdFoto);
+
+      const tdSt = document.createElement('td');
+      const sp = document.createElement('span');
+      sp.className = 'badge ' + (item.status === 'Selesai' ? 'bg-ok' : (item.status === 'Sedang Ditindaklanjuti' ? 'bg-wait' : 'bg-no'));
+      sp.textContent = item.status; tdSt.appendChild(sp);
+      const divH = document.createElement('div'); divH.style.fontSize = '11px'; divH.style.marginTop = '4px';
+      divH.textContent = (item.hasil && item.hasil !== '-' ? 'Hasil: ' + item.hasil : '') + (item.petugas && item.petugas !== '-' ? ' (' + item.petugas + ')' : '');
+      tdSt.appendChild(divH); tr.appendChild(tdSt);
+
+      const tdAksi = document.createElement('td');
+      const isLocked = (item.status === 'Selesai' || !item.canAct);
+      const btnProses = document.createElement('button'); btnProses.type = 'button'; btnProses.className = 'btn btn-amber btn-sm'; btnProses.textContent = 'Proses'; btnProses.style.marginRight = '4px';
+      const btnSelesai = document.createElement('button'); btnSelesai.type = 'button'; btnSelesai.className = 'btn btn-blue btn-sm'; btnSelesai.textContent = 'Selesai';
+
+      if (isLocked) {
+        btnProses.disabled = true; btnSelesai.disabled = true;
+        btnProses.style.opacity = '0.45'; btnSelesai.style.opacity = '0.45';
+        btnProses.style.cursor = 'not-allowed'; btnSelesai.style.cursor = 'not-allowed';
+        const tip = item.status === 'Selesai' ? 'Laporan sudah selesai' : 'Wewenang: ' + item.penanggungJawab;
+        btnProses.title = tip; btnSelesai.title = tip;
+      } else {
+        btnProses.onclick = function() {
+          const cat = prompt(`Catatan tindak lanjut sementara untuk ${item.idLap}:`, item.hasil !== '-' ? item.hasil : 'Sedang dicek di lapangan');
+          if (cat === null) return;
+          prosesUpdateLaporan(item.idLap, 'Sedang Ditindaklanjuti', cat.trim());
+        };
+        btnSelesai.onclick = function() {
+          const cat = prompt(`Masukkan hasil akhir tindak lanjut untuk ${item.idLap}:`, item.hasil !== '-' ? item.hasil : 'Sudah ditangani dan selesai');
+          if (cat === null) return;
+          prosesUpdateLaporan(item.idLap, 'Selesai', cat.trim());
+        };
+      }
+      tdAksi.appendChild(btnProses); tdAksi.appendChild(btnSelesai); tr.appendChild(tdAksi);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function filterTabelLap() {
+    const q = document.getElementById('searchLap').value.toLowerCase();
+    const st = document.getElementById('filterStatusLap').value;
+    renderTabelLap(cachedLapList.filter(item => {
+      const matchText = (item.blok + '-' + item.noRumah).toLowerCase().includes(q) || item.nama.toLowerCase().includes(q) || item.kategori.toLowerCase().includes(q) || item.isi.toLowerCase().includes(q);
+      const matchStatus = (st === 'ALL' || item.status === st);
+      return matchText && matchStatus;
+    }));
+  }
+
+  function prosesUpdateLaporan(idLap, statusBaru, hasilCatatan) {
+    google.script.run.withSuccessHandler(function(res) {
+      alert(res.message);
+      if (res.success) { document.getElementById('adminPinInput').value = activeAdminSession.pin; muatDashboard(); }
+    }).updateTindakLanjutLaporan(activeAdminSession.nik, activeAdminSession.pin, idLap, statusBaru, hasilCatatan);
+  }
+
+  function renderTabelInv(list) {
+    const tbody = document.getElementById('invTableBody'); tbody.innerHTML = '';
+    list.forEach(item => {
+      const tr = document.createElement('tr');
+      [`${item.idPinjam} (${item.waktu})`, `${item.blok}-${item.noRumah} • ${item.nama}`, `${item.barang} (${item.jumlah} unit)`, `${item.tglMulai} s/d ${item.tglSelesai}`, item.keperluan].forEach(v => {
+        const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+      });
+
+      const tdSt = document.createElement('td');
+      const sp = document.createElement('span');
+      sp.className = 'badge ' + (item.status === 'Sudah Dikembalikan' || item.status === 'Disetujui / Dipinjam' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
+      sp.textContent = item.status; tdSt.appendChild(sp);
+      const divC = document.createElement('div'); divC.style.fontSize = '11px'; divC.style.marginTop = '4px';
+      divC.textContent = (item.catatan && item.catatan !== '-' ? 'Ket: ' + item.catatan : '') + (item.petugas && item.petugas !== '-' ? ' (' + item.petugas + ')' : '');
+      tdSt.appendChild(divC); tr.appendChild(tdSt);
+
+      const tdAksi = document.createElement('td');
+      const isFinal = (item.status === 'Sudah Dikembalikan' || item.status === 'Ditolak');
+      const btnSetuju = document.createElement('button'); btnSetuju.type = 'button'; btnSetuju.className = 'btn btn-blue btn-sm'; btnSetuju.textContent = 'Setujui'; btnSetuju.style.marginRight = '4px';
+      const btnKembali = document.createElement('button'); btnKembali.type = 'button'; btnKembali.className = 'btn btn-amber btn-sm'; btnKembali.textContent = 'Kembali'; btnKembali.style.marginRight = '4px';
+      const btnTolak = document.createElement('button'); btnTolak.type = 'button'; btnTolak.className = 'btn btn-red btn-sm'; btnTolak.textContent = 'Tolak';
+
+      if (!activeAdminSession.canInventaris || isFinal) {
+        [btnSetuju, btnKembali, btnTolak].forEach(b => { b.disabled = true; b.style.opacity = '0.45'; b.style.cursor = 'not-allowed'; });
+      } else {
+        btnSetuju.onclick = function() {
+          const cat = prompt(`Catatan persetujuan peminjaman ${item.idPinjam}:`, 'Disetujui, silakan ambil barang ke pengurus inventaris');
+          if (cat !== null) prosesUpdateInv(item.idPinjam, 'Disetujui / Dipinjam', cat.trim());
+        };
+        btnKembali.onclick = function() {
+          const cat = prompt(`Catatan pengembalian barang ${item.idPinjam}:`, 'Barang sudah dikembalikan dalam kondisi baik');
+          if (cat !== null) prosesUpdateInv(item.idPinjam, 'Sudah Dikembalikan', cat.trim());
+        };
+        btnTolak.onclick = function() {
+          const cat = prompt(`Alasan penolakan ${item.idPinjam}:`, 'Stok barang sedang digunakan pada tanggal tersebut');
+          if (cat !== null) prosesUpdateInv(item.idPinjam, 'Ditolak', cat.trim());
+        };
+      }
+      tdAksi.appendChild(btnSetuju); tdAksi.appendChild(btnKembali); tdAksi.appendChild(btnTolak); tr.appendChild(tdAksi);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function filterTabelInv() {
+    const q = document.getElementById('searchInv').value.toLowerCase();
+    const st = document.getElementById('filterStatusInv').value;
+    renderTabelInv(cachedInvList.filter(item => {
+      const matchText = (item.blok + '-' + item.noRumah).toLowerCase().includes(q) || item.nama.toLowerCase().includes(q) || item.barang.toLowerCase().includes(q);
+      const matchStatus = (st === 'ALL' || item.status === st);
+      return matchText && matchStatus;
+    }));
+  }
+
+  function prosesUpdateInv(idPinjam, statusBaru, catatan) {
+    google.script.run.withSuccessHandler(function(res) {
+      alert(res.message);
+      if (res.success) { document.getElementById('adminPinInput').value = activeAdminSession.pin; muatDashboard(); }
+    }).updateStatusPeminjaman(activeAdminSession.nik, activeAdminSession.pin, idPinjam, statusBaru, catatan);
+  }
+
+  function renderTabelDash(list) {
+    const tbody = document.getElementById('dashTableBody'); tbody.innerHTML = '';
+    list.forEach(r => {
+      const tr = document.createElement('tr');
+      [r.blok + '-' + r.noRumah, r.noKK, r.nama, r.hunian + ' (' + r.ktp + ')', r.jml, r.hp, r.pin].forEach(val => {
+        const td = document.createElement('td'); td.textContent = val; tr.appendChild(td);
+      });
+      const tdLink = document.createElement('td');
+      if (r.linkKK) {
+        const a = document.createElement('a'); a.href = r.linkKK; a.target = '_blank'; a.textContent = 'Lihat Dokumen';
+        a.style.display = 'block'; a.style.marginBottom = '4px'; tdLink.appendChild(a);
+      }
+      const btnReset = document.createElement('button');
+      btnReset.type = 'button'; btnReset.className = 'btn btn-amber btn-sm'; btnReset.textContent = 'Reset PIN';
+      if (!activeAdminSession.canWarga) {
+        btnReset.disabled = true; btnReset.style.opacity = '0.45'; btnReset.style.cursor = 'not-allowed';
+        btnReset.title = 'Hanya Kependudukan / Super Admin';
+      } else {
+        btnReset.onclick = function() {
+          const targetNik = prompt(`Masukkan 16 digit NIK warga dari KK/Pemilik ${r.noKK} (${r.nama}) yang ingin direset PIN:`);
+          if (!targetNik) return;
+          if (!/^\d{16}$/.test(targetNik.trim())) { alert('NIK warga harus 16 digit angka!'); return; }
+          const pinBaru = prompt(`Masukkan 6 digit PIN baru untuk NIK ${targetNik.trim()}:`);
+          if (!pinBaru) return;
+          if (!/^\d{6}$/.test(pinBaru.trim())) { alert('PIN baru harus 6 digit angka!'); return; }
+          google.script.run.withSuccessHandler(function(res) {
+            alert(res.message);
+            if (res.success) { document.getElementById('adminPinInput').value = activeAdminSession.pin; muatDashboard(); }
+          }).resetPinWargaOlehAdmin(activeAdminSession.nik, activeAdminSession.pin, targetNik.trim(), r.hp, r.noKK, r.nama, pinBaru.trim());
+        };
+      }
+      tdLink.appendChild(btnReset);
+      tr.appendChild(tdLink); tbody.appendChild(tr);
+    });
+  }
+
+  function filterTabelDash() {
+    const q = document.getElementById('searchDash').value.toLowerCase();
+    renderTabelDash(cachedDashList.filter(r => (r.blok + '-' + r.noRumah).toLowerCase().includes(q) || r.nama.toLowerCase().includes(q) || r.noKK.includes(q)));
+  }
+
+  function isiFormAdmin(adm) {
+    document.getElementById('admFormNik').value = adm.nik; document.getElementById('admFormNik').readOnly = true;
+    document.getElementById('admFormHp').value = adm.noHp || '';
+    document.getElementById('admFormNama').value = adm.nama; document.getElementById('admFormJabatan').value = adm.jabatan;
+    document.getElementById('admFormRole').value = adm.role; document.getElementById('admFormPin').value = adm.pin;
+  }
+
+  function renderTabelAdmin(list, isSuper) {
+    const tbody = document.getElementById('adminTableBody'); tbody.innerHTML = '';
+    list.forEach(adm => {
+      const tr = document.createElement('tr');
+      [adm.nik, adm.noHp || '-', adm.nama, adm.jabatan, adm.role, adm.pin].forEach(val => {
+        const td = document.createElement('td'); td.textContent = val; tr.appendChild(td);
+      });
+      const tdAct = document.createElement('td');
+      const btnEdit = document.createElement('button'); btnEdit.type = 'button'; btnEdit.className = 'btn btn-amber btn-sm'; btnEdit.textContent = 'Edit'; btnEdit.style.marginRight = '4px';
+      btnEdit.onclick = function() { isiFormAdmin(adm); };
+      tdAct.appendChild(btnEdit);
+      if (isSuper) {
+        const btnDel = document.createElement('button'); btnDel.type = 'button'; btnDel.className = 'btn btn-red btn-sm'; btnDel.textContent = 'Hapus';
+        btnDel.onclick = function() { hapusAdmin(adm.nik, adm.nama); };
+        tdAct.appendChild(btnDel);
+      }
+      tr.appendChild(tdAct); tbody.appendChild(tr);
+    });
+  }
+
+  function resetFormAdmin() {
+    if (!activeAdminSession.isSuper) return;
+    document.getElementById('admFormNik').value = ''; document.getElementById('admFormNik').readOnly = false;
+    document.getElementById('admFormHp').value = '';
+    document.getElementById('admFormNama').value = ''; document.getElementById('admFormJabatan').value = '';
+    document.getElementById('admFormRole').value = 'Kependudukan'; document.getElementById('admFormPin').value = '';
+  }
+
+  function simpanAdmin() {
+    const targetData = {
+      nik: document.getElementById('admFormNik').value.trim(), noHp: document.getElementById('admFormHp').value.trim(),
+      nama: document.getElementById('admFormNama').value.trim(), jabatan: document.getElementById('admFormJabatan').value.trim(),
+      role: document.getElementById('admFormRole').value, pin: document.getElementById('admFormPin').value.trim()
+    };
+    const btn = document.getElementById('btnSaveAdmin'); btn.disabled = true; btn.textContent = 'Menyimpan...';
+    google.script.run.withSuccessHandler(function(res) {
+      btn.disabled = false; btn.textContent = 'Simpan / Update Pengurus'; alert(res.message);
+      if (res.success) {
+        if (targetData.nik === activeAdminSession.nik && /^\d{6}$/.test(targetData.pin)) activeAdminSession.pin = targetData.pin;
+        if (activeAdminSession.isSuper) resetFormAdmin();
+        document.getElementById('adminPinInput').value = activeAdminSession.pin;
+        muatDashboard();
+      }
+    }).simpanDataAdmin(activeAdminSession.nik, activeAdminSession.pin, targetData);
+  }
+
+  function hapusAdmin(targetNik, targetNama) {
+    if (!confirm('Yakin ingin menghapus akses pengurus atas nama ' + targetNama + ' (' + targetNik + ')?')) return;
+    google.script.run.withSuccessHandler(function(res) {
+      alert(res.message);
+      if (res.success) { if (targetNik === activeAdminSession.nik) location.reload(); else muatDashboard(); }
+    }).hapusDataAdmin(activeAdminSession.nik, activeAdminSession.pin, targetNik);
+  }
+
+  function unduhRekap(jenisData, formatFile, btnEl) {
+    const filterObj = (jenisData === 'ipl')
+      ? { blok: document.getElementById('expIplBlok').value, bulan: document.getElementById('expIplBulan').value, tahun: document.getElementById('expIplTahun').value }
+      : { blok: document.getElementById('expWargaBlok').value, bulan: document.getElementById('expWargaBulan').value, tahun: document.getElementById('expWargaTahun').value };
+
+    const teksAsli = btnEl.textContent;
+    btnEl.disabled = true; btnEl.textContent = 'Menyiapkan File...';
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        btnEl.disabled = false; btnEl.textContent = teksAsli;
+        if (!res || !res.success) { alert(res ? res.message : 'Gagal membuat file ekspor.'); return; }
+
+        const byteChars = atob(res.base64);
+        const byteNumbers = new Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) byteNumbers.splice(i, 1, byteChars.charCodeAt(i));
+        const blob = new Blob([new Uint8Array(byteNumbers)], { type: res.mimeType });
+        const blobUrl = URL.createObjectURL(blob);
+
+        const modal = document.getElementById('customModal');
+        const msgBox = document.getElementById('customModalMsg');
+        const dlBox = document.getElementById('customModalDownload');
+
+        msgBox.textContent = 'File rekap siap diunduh:\n' + res.fileName + '\n\nKlik tombol hijau di bawah untuk mengunduh (atau klik kanan > "Save link as..." untuk memilih folder penyimpanan).';
+        dlBox.innerHTML = '';
+
+        const aBtn = document.createElement('a');
+        aBtn.href = blobUrl; aBtn.download = res.fileName; aBtn.className = 'btn btn-green';
+        aBtn.style.cssText = 'display:block; text-align:center; text-decoration:none;';
+        aBtn.textContent = '⬇ Klik di Sini untuk Mengunduh (' + formatFile.toUpperCase() + ')';
+        dlBox.appendChild(aBtn);
+        modal.classList.remove('hidden');
+      })
+      .withFailureHandler(function(err) {
+        btnEl.disabled = false; btnEl.textContent = teksAsli;
+        alert('Gagal mengekspor: ' + err.message);
+      })
+      .exportRekapDashboard(activeAdminSession.nik, activeAdminSession.pin, jenisData, formatFile, filterObj);
+  }
+
+  function logoutAdmin() {
+    if (!confirm('Keluar dari sesi Dashboard Pengurus?')) return;
+    activeAdminSession = { nik: '', pin: '', role: '', isSuper: false, canIpl: false, canWarga: false, canInventaris: false };
+    cachedDashList = []; cachedIplList = []; cachedLapList = []; cachedInvList = [];
+    document.getElementById('adminNikInput').value = ''; document.getElementById('adminPinInput').value = '';
+    document.getElementById('dashTableBody').innerHTML = ''; document.getElementById('iplTableBody').innerHTML = '';
+    document.getElementById('lapTableBody').innerHTML = ''; document.getElementById('invTableBody').innerHTML = '';
+    document.getElementById('adminTableBody').innerHTML = '';
+    resetFormAdmin(); document.getElementById('dashContent').classList.add('hidden');
+    document.getElementById('dashLoginBox').classList.remove('hidden');
+  }
+</script>

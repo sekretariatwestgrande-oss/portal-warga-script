@@ -1,0 +1,61 @@
+<div id="viewLap" class="hidden">
+  <div class="sec-title"><span>Kirim Laporan / Pengaduan Warga</span></div>
+  <form id="lapForm">
+    <div class="auth-box" style="margin-bottom:14px;">
+      <div class="row" style="margin-bottom:4px;">
+        <div class="col" style="flex:2;">
+          <label>NIK (16 Digit) atau No. HP (10–13 Digit) *</label>
+          <input type="text" inputmode="numeric" id="lapKK" maxlength="16" pattern="(\d{16}|0\d{9,12})" placeholder="Masukkan 16 digit NIK atau No. HP (08...)" required>
+        </div>
+        <div class="col">
+          <label>PIN Keamanan Warga (6 Digit) *</label>
+          <input type="password" inputmode="numeric" id="lapPin" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit PIN" required>
+        </div>
+      </div>
+      <small class="hint">Identitas (Nama, Blok &amp; No. Rumah) diambil otomatis dari database berdasarkan akun Anda.</small>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <label>Kategori Laporan *</label>
+        <select id="lapKategori" required></select>
+      </div>
+      <div class="col">
+        <label>Upload Foto Pendukung (Opsional, JPG/PNG/PDF)</label>
+        <input type="file" id="lapFile" accept=".jpg,.jpeg,.png,.pdf">
+      </div>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <label>Detail / Isi Laporan *</label>
+      <input type="text" id="lapIsi" placeholder="Jelaskan lokasi & detail kejadian/keluhan Anda..." required>
+    </div>
+
+    <button type="submit" class="btn btn-green" id="btnSubmitLap">Kirim Laporan Warga</button>
+  </form>
+
+  <div class="admin-panel-box" style="margin-top:24px;">
+    <div class="sec-title" style="margin-top:0;"><span>Cek Status &amp; Hasil Tindak Lanjut Laporan Anda</span></div>
+    <div class="row" style="margin-bottom:10px;">
+      <div class="col" style="flex:2;">
+        <input type="text" inputmode="numeric" id="cekLapKK" maxlength="16" placeholder="Masukkan NIK (16 Digit) atau No. HP (08...)">
+      </div>
+      <div class="col">
+        <input type="password" inputmode="numeric" id="cekLapPin" maxlength="6" placeholder="PIN (6 Digit)">
+      </div>
+      <div class="col" style="max-width:170px;">
+        <button type="button" class="btn btn-blue" style="width:100%;" id="btnCekLapWarga" onclick="muatRiwayatLaporanWarga()">Lihat Laporan Saya</button>
+      </div>
+    </div>
+    <div id="boxRiwayatLapWarga" class="hidden">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID &amp; Tanggal</th><th>Kategori</th><th>Isi Laporan</th><th>Foto</th><th>Status</th><th>Hasil Tindak Lanjut</th></tr>
+          </thead>
+          <tbody id="tbodyRiwayatLapWarga"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
