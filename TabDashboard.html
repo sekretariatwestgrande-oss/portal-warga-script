@@ -1,6 +1,6 @@
 <div id="viewDash" class="hidden">
-  <div id="dashLoginBox" class="auth-box">
-    <label style="margin-bottom:8px;">Login Pengurus Paguyuban Patra Grande</label>
+  <div id="dashLoginBox" class="auth-box hidden">
+    <label style="margin-bottom:8px;">Verifikasi Ulang Akses Pengurus Paguyuban</label>
     <div class="row" style="margin-bottom:0;">
       <div class="col" style="flex:2;">
         <input type="text" inputmode="numeric" id="adminNikInput" maxlength="16" placeholder="NIK (16 Digit) atau No. HP (08...)">
@@ -18,8 +18,7 @@
     <div class="sec-title" style="margin-top:0;">
       <span>Dashboard Pengurus Paguyuban</span>
       <div style="display:flex; align-items:center; gap:8px;">
-        <small id="adminBadge" style="font-size:12px; color:#0d6efd;"></small>
-        <button type="button" class="btn btn-red btn-sm" onclick="logoutAdmin()">Logout</button>
+        <small id="adminBadge" style="font-size:12px; color:#0d6efd; font-weight:bold;"></small>
       </div>
     </div>
 
@@ -128,6 +127,20 @@
     </div>
 
     <div id="dashSubWarga" class="hidden">
+      <div id="boxPendingWargaAdmin" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; padding:12px; border-radius:8px; margin-bottom:14px;">
+        <div class="sec-title" style="margin-top:0; color:#664d03;">
+          <span>Pengajuan Perubahan Data Warga (Menunggu Verifikasi)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID &amp; Waktu</th><th>Blok/No</th><th>Pengaju &amp; No. KK</th><th>Ringkasan Perubahan</th><th>Aksi</th></tr>
+            </thead>
+            <tbody id="pendingWargaTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div style="margin-bottom:10px;">
         <input type="text" id="searchDash" onkeyup="filterTabelDash()" placeholder="Cari berdasarkan Blok, No Rumah, Nama KK/Pemilik, atau Nomor KK...">
       </div>

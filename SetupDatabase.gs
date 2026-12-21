@@ -195,23 +195,27 @@ function tebakTipeData_(namaKolom) {
 function terapkanFormatTipe_(sheet, nomorKolom, tipeData) {
   const maxRows = sheet.getMaxRows();
   if (maxRows < 2) return;
-  const range = sheet.getRange(2, nomorKolom, maxRows - 1, 1);
-
-  switch (tipeData) {
-    case "TEXT":
-      range.setNumberFormat("@");
-      break;
-    case "NUMBER":
-      range.setNumberFormat("#,##0");
-      break;
-    case "CURRENCY":
-      range.setNumberFormat('"Rp" #,##0');
-      break;
-    case "DATE":
-      range.setNumberFormat("dd/mm/yyyy");
-      break;
-    case "DATETIME":
-      range.setNumberFormat("dd/mm/yyyy hh:mm");
-      break;
+  try {
+    const range = sheet.getRange(2, nomorKolom, maxRows - 1, 1);
+    switch (tipeData) {
+      case "TEXT":
+        range.setNumberFormat("@");
+        break;
+      case "NUMBER":
+        range.setNumberFormat("#,##0");
+        break;
+      case "CURRENCY":
+        range.setNumberFormat('"Rp" #,##0');
+        break;
+      case "DATE":
+        range.setNumberFormat("dd/mm/yyyy");
+        break;
+      case "DATETIME":
+        range.setNumberFormat("dd/mm/yyyy hh:mm");
+        break;
+    }
+    SpreadsheetApp.flush(); // Paksa terapkan format di sini agar error Typed Column langsung tertangkap
+  } catch (e) {
+    Logger.log("Info: Format nomor dilewati pada tab '" + sheet.getName() + "' kolom " + nomorKolom);
   }
 }

@@ -3,7 +3,7 @@
     <div style="margin-bottom:14px;">
       <label>Jenis Pengajuan</label>
       <select id="jenisPengajuan" onchange="toggleMode()">
-        <option value="baru">Input Data Warga Baru / Pendataan Awal</option>
+        <option value="baru">Input Data Warga Baru / Tambah Unit Rumah Baru</option>
         <option value="update">Update / Perbarui Data KK &amp; Anggota Lama</option>
       </select>
     </div>
@@ -29,9 +29,28 @@
         <small class="hint" id="pinHelp">Buat 6 digit angka rahasia untuk mengunci &amp; mengakses layanan portal.</small>
         <button type="button" class="btn btn-blue btn-sm hidden" id="btnCari" onclick="cekDataLama()">Buka &amp; Tarik Data</button>
       </div>
+
+      <!-- PEMILIH UNIT RUMAH (MUNCUL OTOMATIS JIKA AKUN MEMILIKI > 1 RUMAH) -->
+      <div id="multiRumahSelectorBox" class="hidden" style="margin-top:10px; padding:10px; background:#fff3cd; border:1px solid #ffecb5; border-radius:6px;">
+        <label style="color:#664d03; margin-bottom:6px;">Akun Anda terhubung dengan lebih dari 1 unit rumah. Pilih unit rumah:</label>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="selectUnitRumahWarga" style="flex:1;"></select>
+          <button type="button" class="btn btn-blue btn-sm" onclick="pilihDanTarikRumahTerpilih()">Buka Rumah Ini</button>
+        </div>
+      </div>
     </div>
 
     <div id="formContentArea">
+      <!-- BANNER NOTIFIKASI PENGAJUAN MENUNGGU VERIFIKASI -->
+      <div id="pendingUpdateNoticeBox" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; color:#664d03; padding:12px; border-radius:8px; margin-bottom:14px;">
+        <div style="font-weight:bold; margin-bottom:4px;">⏳ Pengajuan Perubahan Data Sedang Menunggu Verifikasi Admin</div>
+        <div id="pendingUpdateNoticeDetail" style="font-size:13px; margin-bottom:10px;"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <small style="color:#664d03;">Seluruh kolom input dikunci sementara selama pengajuan di atas belum diverifikasi.</small>
+          <button type="button" class="btn btn-red btn-sm" id="btnBatalPendingWarga" onclick="prosesBatalkanPendingWarga()">Batalkan Pengajuan Ini</button>
+        </div>
+      </div>
+
       <div class="sec-title"><span id="secTitleUtama">1. Data Utama Hunian &amp; Kartu Keluarga (KK)</span></div>
 
       <div style="margin-bottom:12px;">
@@ -115,7 +134,7 @@
 
       <div id="sectionAnggotaWrapper">
         <div class="sec-title">
-          <span>2. Daftar Anggota Keluarga (Anggota #1 = Kepala Keluarga)</span>
+          <span>2. Daftar Anggota Keluarga (Anggota #1 = Penanggung Jawab Rumah)</span>
           <button type="button" class="btn btn-blue btn-sm" id="btnTambahAnggota" onclick="tambahBarisAnggota()">+ Tambah Anggota</button>
         </div>
         <div id="anggotaContainer"></div>

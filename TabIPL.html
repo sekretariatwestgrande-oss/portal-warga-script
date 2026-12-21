@@ -1,59 +1,122 @@
-<div id="viewLap" class="hidden">
-  <div class="sec-title"><span>Kirim Laporan / Pengaduan Warga</span></div>
-  <form id="lapForm">
+<div id="viewIpl" class="hidden">
+  <div class="sec-title"><span>Konfirmasi Pembayaran Iuran Pengelolaan Lingkungan (IPL)</span></div>
+  <form id="iplForm">
     <div class="auth-box" style="margin-bottom:14px;">
       <div class="row" style="margin-bottom:4px;">
         <div class="col" style="flex:2;">
           <label>NIK (16 Digit) atau No. HP (10–13 Digit) *</label>
-          <input type="text" inputmode="numeric" id="lapKK" maxlength="16" pattern="(\d{16}|0\d{9,12})" placeholder="Masukkan 16 digit NIK atau No. HP (08...)" required>
+          <input type="text" inputmode="numeric" id="iplKK" maxlength="16" pattern="(\d{16}|0\d{9,12})" placeholder="Masukkan 16 digit NIK atau No. HP (08...)" required>
         </div>
         <div class="col">
           <label>PIN Keamanan Warga (6 Digit) *</label>
-          <input type="password" inputmode="numeric" id="lapPin" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit PIN" required>
+          <input type="password" inputmode="numeric" id="iplPin" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit PIN" required>
         </div>
       </div>
-      <small class="hint">Identitas (Nama, Blok &amp; No. Rumah) diambil otomatis dari database berdasarkan akun Anda.</small>
+      <small class="hint">Gunakan NIK atau No. HP beserta PIN yang terdaftar pada saat pendataan warga.</small>
+    </div>
+
+    <div class="row">
+      <div class="col" style="max-width:130px;">
+        <label>Blok *</label>
+        <select id="iplBlok" onchange="updateDropdownRumah('iplBlok', 'iplNoRumah'); cekPeriodeIplOtomatis();" required></select>
+      </div>
+      <div class="col" style="max-width:140px;">
+        <label>No. Rumah *</label>
+        <select id="iplNoRumah" onchange="cekPeriodeIplOtomatis()" required></select>
+      </div>
+      <div class="col">
+        <label>Nama Penghuni / Pengirim *</label>
+        <input type="text" id="iplNama" placeholder="Nama lengkap pembayar" required>
+      </div>
+    </div>
+
+    <div style="background:#f8f9fa; border:1px solid #dee2e6; padding:10px; border-radius:8px; margin-bottom:12px;">
+      <div class="row" style="margin-bottom:4px;">
+        <div class="col">
+          <label>Pembayaran Untuk Bulan *</label>
+          <select id="iplPeriodeBulan" required>
+            <option value="01">Januari (01)</option><option value="02">Februari (02)</option>
+            <option value="03">Maret (03)</option><option value="04">April (04)</option>
+            <option value="05">Mei (05)</option><option value="06">Juni (06)</option>
+            <option value="07">Juli (07)</option><option value="08">Agustus (08)</option>
+            <option value="09">September (09)</option><option value="10">Oktober (10)</option>
+            <option value="11">November (11)</option><option value="12">Desember (12)</option>
+          </select>
+        </div>
+        <div class="col">
+          <label>Tahun Periode *</label>
+          <select id="iplPeriodeTahun" required></select>
+        </div>
+      </div>
+      <small class="hint" id="hintPeriodeIpl" style="color:#0d6efd;">Otomatis terisi periode berikutnya setelah pembayaran terakhir.</small>
     </div>
 
     <div class="row">
       <div class="col">
-        <label>Kategori Laporan *</label>
-        <select id="lapKategori" required></select>
+        <label>No. WhatsApp Aktif *</label>
+        <input type="tel" inputmode="numeric" id="iplWa" minlength="10" maxlength="13" pattern="\d{10,13}" placeholder="08xxxxxxxxxx" required>
       </div>
       <div class="col">
-        <label>Upload Foto Pendukung (Opsional, JPG/PNG/PDF)</label>
-        <input type="file" id="lapFile" accept=".jpg,.jpeg,.png,.pdf">
+        <label>Tanggal Transfer (dd/mm/yyyy) *</label>
+        <input type="text" inputmode="numeric" id="iplTgl" maxlength="10" minlength="10" pattern="(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[012])/\d{4}" placeholder="dd/mm/yyyy" required>
+      </div>
+      <div class="col" style="max-width:130px;">
+        <label>Jam (HH:MM) *</label>
+        <input type="text" inputmode="numeric" id="iplJam" maxlength="5" minlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="14:30" required>
       </div>
     </div>
 
-    <div style="margin-bottom:12px;">
-      <label>Detail / Isi Laporan *</label>
-      <input type="text" id="lapIsi" placeholder="Jelaskan lokasi & detail kejadian/keluhan Anda..." required>
+    <div class="row">
+      <div class="col">
+        <label>Nominal Transfer (Rp) *</label>
+        <input type="text" inputmode="numeric" id="iplNominal" placeholder="Contoh: 150000" required>
+      </div>
+      <div class="col">
+        <label>Metode Pembayaran *</label>
+        <select id="iplMetode" required>
+          <option value="Transfer Bank BCA">Transfer Bank BCA</option>
+          <option value="Transfer Bank Mandiri">Transfer Bank Mandiri</option>
+          <option value="Transfer Bank BRI / BNI">Transfer Bank BRI / BNI</option>
+          <option value="QRIS / E-Wallet">QRIS / E-Wallet</option>
+          <option value="Tunai ke Bendahara">Tunai ke Bendahara</option>
+        </select>
+      </div>
     </div>
 
-    <button type="submit" class="btn btn-green" id="btnSubmitLap">Kirim Laporan Warga</button>
+    <div class="row">
+      <div class="col">
+        <label>Keterangan Pembayaran</label>
+        <input type="text" id="iplKeterangan" placeholder="Opsional (misal: Iuran IPL Desember)">
+      </div>
+      <div class="col">
+        <label>Upload Bukti Transfer (JPG/PNG/PDF) *</label>
+        <input type="file" id="iplFile" accept=".jpg,.jpeg,.png,.pdf" required>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-green" id="btnSubmitIpl">Kirim Bukti Pembayaran IPL</button>
   </form>
 
   <div class="admin-panel-box" style="margin-top:24px;">
-    <div class="sec-title" style="margin-top:0;"><span>Cek Status &amp; Hasil Tindak Lanjut Laporan Anda</span></div>
+    <div class="sec-title" style="margin-top:0;"><span>Cek Riwayat &amp; Status Verifikasi IPL Anda</span></div>
     <div class="row" style="margin-bottom:10px;">
       <div class="col" style="flex:2;">
-        <input type="text" inputmode="numeric" id="cekLapKK" maxlength="16" placeholder="Masukkan NIK (16 Digit) atau No. HP (08...)">
+        <input type="text" inputmode="numeric" id="cekIplKK" maxlength="16" placeholder="Masukkan NIK (16 Digit) atau No. HP (08...)">
       </div>
       <div class="col">
-        <input type="password" inputmode="numeric" id="cekLapPin" maxlength="6" placeholder="PIN (6 Digit)">
+        <input type="password" inputmode="numeric" id="cekIplPin" maxlength="6" placeholder="PIN (6 Digit)">
       </div>
       <div class="col" style="max-width:170px;">
-        <button type="button" class="btn btn-blue" style="width:100%;" id="btnCekLapWarga" onclick="muatRiwayatLaporanWarga()">Lihat Laporan Saya</button>
+        <button type="button" class="btn btn-blue" style="width:100%;" id="btnCekIplWarga" onclick="muatRiwayatIplWarga()">Tampilkan Riwayat</button>
       </div>
     </div>
-    <div id="boxRiwayatLapWarga" class="hidden">
+    <div id="boxRiwayatIplWarga" class="hidden">
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>ID &amp; Tanggal</th><th>Kategori</th><th>Isi Laporan</th><th>Foto</th><th>Status</th><th>Hasil Tindak Lanjut</th></tr>
+            <tr><th>ID &amp; Waktu Trf</th><th>Blok/No</th><th>Periode</th><th>Nominal</th><th>Via &amp; Ket</th><th>Bukti</th><th>Status Verifikasi</th></tr>
           </thead>
-          <tbody id="tbodyRiwayatLapWarga"></tbody>
+          <tbody id="tbodyRiwayatIplWarga"></tbody>
         </table>
       </div>
     </div>
