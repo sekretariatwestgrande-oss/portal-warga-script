@@ -1,79 +1,52 @@
-function getOrCreateMasterInventaris() {
-  const ssPortal = getPortalSpreadsheet();
-  let sheetInv = ssPortal.getSheetByName(SHEET_MASTER_INV);
-  if (!sheetInv) {
-    sheetInv = ssPortal.insertSheet(SHEET_MASTER_INV);
-    sheetInv.appendRow(['Kode_Barang', 'Nama_Barang', 'Stok_Total', 'Keterangan']);
-    sheetInv.getRange(1, 1, 1, 4).setFontWeight('bold');
-    const def = [
-      ['INV-01', 'Tenda Terop (4x6m)', 4, 'Lengkap dengan rangka & terpal'],
-      ['INV-02', 'Kursi Lipat Plastik', 50, 'Warna biru/merah'],
-      ['INV-03', 'Meja Lipat Panjang', 6, 'Ukuran 120x60cm'],
-      ['INV-04', 'Sound System Portable + Mic', 2, 'Lengkap 2 mic wireless & charger']
-    ];
-    sheetInv.getRange(2, 1, def.length, 4).setValues(def);
-  }
-  return sheetInv;
-}
-
-function getOrCreatePeminjamanSheet() {
-  const cfg = getAppConfig();
-  const ssLap = SpreadsheetApp.openById(cfg.LAPORAN_SHEET_ID);
-  let sheetPinjam = ssLap.getSheetByName(SHEET_PINJAM_INV);
-  if (!sheetPinjam) {
-    sheetPinjam = ssLap.insertSheet(SHEET_PINJAM_INV);
-    sheetPinjam.appendRow([
-      'ID_Pinjam', 'Timestamp', 'NIK_Peminjam', 'Blok', 'No_Rumah', 'Nama_Peminjam',
-      'Barang_Dipinjam', 'Jumlah', 'Tgl_Mulai', 'Tgl_Selesai', 'Keperluan',
-      'Status_Pinjam', 'Petugas_Verifikasi', 'Catatan_Petugas'
+function getOrCreatePinjamInvSheet(ssTarget) {
+  const ss = ssTarget || getLaporanSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_PINJAM_INV);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_PINJAM_INV);
+    sheet.appendRow([
+      'ID_Peminjaman', 'Timestamp', 'NIK_Peminjam', 'Nomor_KK', 'Nama_Peminjam',
+      'Blok', 'No_Rumah', 'Nama_Barang', 'Jumlah_Pinjam', 'Tanggal_Mulai',
+      'Tanggal_Selesai', 'Keperluan', 'Status_Peminjaman', 'Catatan_Admin', 'Petugas_Verifikator'
     ]);
-    sheetPinjam.getRange(1, 1, 1, 14).setFontWeight('bold');
+    sheet.getRange(1, 1, 1, 15).setFontWeight('bold');
   }
-  return sheetPinjam;
-}
-
-function getMasterInventarisData() {
-  return bacaTabelByHeader(getOrCreateMasterInventaris())
-    .filter(r => r['Kode_Barang'] && r['Nama_Barang'])
-    .map(r => ({ kode: r['Kode_Barang'], nama: r['Nama_Barang'], stok: Number(r['Stok_Total']) || 0, ket: r['Keterangan'] || '' }));
+  return sheet;
 }
 
 function simpanPeminjamanInventaris(pinjamData) {
   try {
+    const cleanId = String(pinjamData.nik || '').trim();
     const cleanPIN = String(pinjamData.pin || '').trim();
-    const jumlah = Number(pinjamData.jumlah) || 0;
-    if (!/^\d{6}$/.test(cleanPIN)) return { success: false, message: 'PIN Warga wajib 6 digit angka.' };
-    if (!pinjamData.barang || jumlah <= 0) return { success: false, message: 'Pilih barang dan jumlah unit valid.' };
+    const pinRecord = getWargaByNikOrHpFromSecurity(cleanId);
+    const adminCheck = verifikasiAdmin(cleanId, cleanPIN);
 
-    const pinRecord = getWargaByNikOrHpFromSecurity(pinjamData.nik);
-    if (!pinRecord.found || pinRecord.pin !== cleanPIN) return { success: false, message: 'NIK / No. HP belum terdaftar atau PIN Keamanan salah!' };
-
-    const ssWarga = getWargaSpreadsheet();
-    const foundAng = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_ANGGOTA)).find(a => a['NIK'] === pinRecord.nik);
-    let blokWarga = foundAng ? foundAng['Blok'] : '-';
-    let noRumahWarga = foundAng ? foundAng['No_Rumah'] : '-';
-    let namaWarga = (foundAng && foundAng['Nama_Lengkap']) ? foundAng['Nama_Lengkap'] : (pinRecord.nama || 'Warga');
-    const targetKK = (foundAng && foundAng['Nomor_KK_Utama']) ? foundAng['Nomor_KK_Utama'] : pinRecord.noKK;
-
-    if (blokWarga === '-' && targetKK) {
-      const foundKK = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_KK)).find(k => k['Nomor_KK'] === targetKK);
-      if (foundKK) { blokWarga = foundKK['Blok']; noRumahWarga = foundKK['No_Rumah']; }
+    const isWargaValid = (pinRecord.found && pinRecord.pin === cleanPIN);
+    if (!isWargaValid && !adminCheck.valid) {
+      return { success: false, message: 'Verifikasi NIK / No. HP & PIN gagal! Pastikan Anda sudah terdaftar.' };
     }
 
-    const now = new Date();
-    const timestamp = Utilities.formatDate(now, "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
-    const idPinjam = 'INV-' + Utilities.formatDate(now, "Asia/Jakarta", "yyyyMMddHHmmss");
+    const nikPeminjam = isWargaValid ? pinRecord.nik : adminCheck.nik;
+    const noKKPeminjam = isWargaValid ? pinRecord.noKK : nikPeminjam;
+    const namaPeminjam = isWargaValid ? pinRecord.nama : adminCheck.nama;
+    const blokPeminjam = isWargaValid ? pinRecord.blok : 'PENGURUS';
+    const rumahPeminjam = isWargaValid ? pinRecord.noRumah : '-';
 
-    simpanBarisByHeader(getOrCreatePeminjamanSheet(), -1, {
-      ID_Pinjam: idPinjam, Timestamp: timestamp, NIK_Peminjam: "'" + pinRecord.nik,
-      Blok: blokWarga, No_Rumah: "'" + noRumahWarga, Nama_Peminjam: namaWarga,
-      Barang_Dipinjam: pinjamData.barang, Jumlah: jumlah,
-      Tgl_Mulai: "'" + String(pinjamData.tglMulai).trim(), Tgl_Selesai: "'" + String(pinjamData.tglSelesai).trim(),
-      Keperluan: String(pinjamData.keperluan || '-').trim(), Status_Pinjam: 'Menunggu Persetujuan',
-      Petugas_Verifikasi: '-', Catatan_Petugas: '-'
+    const sheetInv = getOrCreatePinjamInvSheet(getLaporanSpreadsheet());
+    const now = new Date();
+    const idPinjam = 'INV-' + Utilities.formatDate(now, "Asia/Jakarta", "yyyyMMddHHmmss");
+    const ts = Utilities.formatDate(now, "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+
+    simpanBarisByHeader(sheetInv, -1, {
+      ID_Peminjaman: idPinjam, Timestamp: ts, NIK_Peminjam: "'" + nikPeminjam, Nomor_KK: "'" + noKKPeminjam,
+      Nama_Peminjam: namaPeminjam, Blok: blokPeminjam, No_Rumah: rumahPeminjam ? "'" + rumahPeminjam : '-',
+      Nama_Barang: pinjamData.barang || '', Jumlah_Pinjam: pinjamData.jumlah || '1',
+      Tanggal_Mulai: "'" + (pinjamData.tglMulai || ''), Tanggal_Selesai: "'" + (pinjamData.tglSelesai || ''),
+      Keperluan: pinjamData.keperluan || '', Status_Peminjaman: 'Menunggu Persetujuan',
+      Catatan_Admin: '-', Petugas_Verifikator: '-'
     });
 
-    return { success: true, message: `Pengajuan pinjam ${pinjamData.barang} (${jumlah} unit) atas nama ${namaWarga} (${blokWarga}-${noRumahWarga}) berhasil dikirim! (ID: ${idPinjam}).` };
+    catatLogPerubahan(nikPeminjam, namaPeminjam, isWargaValid ? 'Warga' : 'Pengurus', 'Ajukan Pinjam Inventaris', idPinjam, `${pinjamData.barang} (${pinjamData.jumlah} unit)`);
+    return { success: true, message: `Pengajuan peminjaman inventaris (ID: ${idPinjam}) berhasil dikirim dan menunggu persetujuan Bidang Sarana!` };
   } catch (error) {
     return { success: false, message: 'Gagal mengajukan peminjaman: ' + error.toString() };
   }
@@ -82,40 +55,51 @@ function simpanPeminjamanInventaris(pinjamData) {
 function getRiwayatPeminjamanWarga(identitasInput, pinInput) {
   const cleanPIN = String(pinInput || '').trim();
   const pinRecord = getWargaByNikOrHpFromSecurity(identitasInput);
-  if (!pinRecord.found || pinRecord.pin !== cleanPIN) return { success: false, message: 'NIK / No. HP tidak ditemukan atau PIN salah!' };
+  const adminCheck = verifikasiAdmin(identitasInput, cleanPIN);
+  const isWargaValid = (pinRecord.found && pinRecord.pin === cleanPIN);
 
-  const rows = bacaTabelByHeader(getOrCreatePeminjamanSheet()).filter(r => r['NIK_Peminjam'] === pinRecord.nik);
-  const list = rows.reverse().map(r => ({
-    idPinjam: r['ID_Pinjam'], waktu: r['Timestamp'], barang: r['Barang_Dipinjam'],
-    jumlah: r['Jumlah'] || '0', tglMulai: r['Tgl_Mulai'], tglSelesai: r['Tgl_Selesai'],
-    keperluan: r['Keperluan'] || '-', status: r['Status_Pinjam'] || 'Menunggu Persetujuan',
-    petugas: r['Petugas_Verifikasi'] || '-', catatan: r['Catatan_Petugas'] || '-'
-  }));
-  return { success: true, namaWarga: pinRecord.nama, list: list };
+  if (!isWargaValid && !adminCheck.valid) {
+    return { success: false, message: 'NIK / No. HP tidak terdaftar atau PIN salah!' };
+  }
+
+  const nikCari = isWargaValid ? pinRecord.nik : adminCheck.nik;
+  const sheetInv = getOrCreatePinjamInvSheet(getLaporanSpreadsheet());
+  const list = bacaTabelByHeader(sheetInv)
+    .filter(r => r['NIK_Peminjam'] === nikCari)
+    .map(r => ({
+      idPinjam: r['ID_Peminjaman'] || '', waktu: r['Timestamp'] || '',
+      barang: r['Nama_Barang'] || '', jumlah: r['Jumlah_Pinjam'] || '1',
+      tglMulai: r['Tanggal_Mulai'] || '', tglSelesai: r['Tanggal_Selesai'] || '',
+      keperluan: r['Keperluan'] || '', status: r['Status_Peminjaman'] || 'Menunggu Persetujuan',
+      catatan: r['Catatan_Admin'] || '-', petugas: r['Petugas_Verifikator'] || '-'
+    })).reverse();
+
+  return { success: true, list: list };
 }
 
-function updateStatusPeminjaman(authNik, authPin, idPinjam, statusBaru, catatanPetugas) {
+function verifikasiPeminjamanInventaris(authNik, authPin, idPinjam, statusBaru, catatanAdmin) {
   const auth = verifikasiAdmin(authNik, authPin);
-  if (!auth.valid || !auth.canInventaris) return { success: false, message: 'Akses ditolak! Hanya role Inventaris atau Super Admin yang berhak memproses peminjaman.' };
-
-  try {
-    const sheetPinjam = getOrCreatePeminjamanSheet();
-    const targetRow = bacaTabelByHeader(sheetPinjam).find(r => r['ID_Pinjam'] === String(idPinjam).trim());
-    if (!targetRow) return { success: false, message: 'ID Peminjaman tidak ditemukan.' };
-
-    const statusSaatIni = targetRow['Status_Pinjam'] || '';
-    if (statusSaatIni === 'Sudah Dikembalikan' || statusSaatIni === 'Ditolak') {
-      return { success: false, message: `Peminjaman ini sudah berstatus "${statusSaatIni}" dan terkunci.` };
-    }
-
-    const waktuUpdate = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm");
-    simpanBarisByHeader(sheetPinjam, targetRow._rowNum, {
-      Status_Pinjam: statusBaru,
-      Petugas_Verifikasi: `${auth.nama} (${auth.role} • ${waktuUpdate})`,
-      Catatan_Petugas: catatanPetugas || '-'
-    });
-    return { success: true, message: `Status peminjaman ${idPinjam} diperbarui menjadi: ${statusBaru}` };
-  } catch (error) {
-    return { success: false, message: 'Gagal memperbarui status peminjaman: ' + error.toString() };
+  if (!auth.valid || !auth.canInventaris) {
+    return { success: false, message: 'Akses ditolak! Hanya Pengurus Bidang Sarana / Super Admin yang berwenang.' };
   }
+
+  const sheetInv = getOrCreatePinjamInvSheet(getLaporanSpreadsheet());
+  const found = bacaTabelByHeader(sheetInv).find(r => r['ID_Peminjaman'] === String(idPinjam).trim());
+  if (!found) return { success: false, message: 'ID Peminjaman tidak ditemukan.' };
+
+  const statusLama = found['Status_Peminjaman'] || '';
+  if (statusLama === 'Sudah Dikembalikan' || statusLama === 'Ditolak') {
+    return { success: false, message: `Status peminjaman sudah terkunci ("${statusLama}").` };
+  }
+
+  const ts = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+  const petugasStr = `${auth.nama} (${auth.role} • ${ts})`;
+  simpanBarisByHeader(sheetInv, found._rowNum, {
+    Status_Peminjaman: statusBaru,
+    Catatan_Admin: catatanAdmin || '-',
+    Petugas_Verifikator: petugasStr
+  });
+
+  catatLogPerubahan(auth.nik, auth.nama, `Pengurus (${auth.role})`, 'Verifikasi Pinjam Inventaris', idPinjam, `Status: ${statusBaru} • ${catatanAdmin}`);
+  return { success: true, message: `Peminjaman ${idPinjam} berhasil diperbarui menjadi "${statusBaru}".` };
 }

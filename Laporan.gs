@@ -1,55 +1,58 @@
-function getOrCreateLaporanSheet() {
-  const cfg = getAppConfig();
-  const ssLap = SpreadsheetApp.openById(cfg.LAPORAN_SHEET_ID);
-  let sheetLap = ssLap.getSheetByName(SHEET_LAPORAN);
-  if (!sheetLap) {
-    sheetLap = ssLap.insertSheet(SHEET_LAPORAN);
-    sheetLap.appendRow([
-      'ID_Laporan', 'Timestamp', 'NIK_Pelapor', 'Blok', 'No_Rumah', 'Nama_Pelapor',
-      'Kategori', 'Isi_Laporan', 'Link_Foto', 'Status_Tindak_Lanjut', 'Hasil_Tindak_Lanjut', 'Petugas_Penanggung_Jawab'
+function getOrCreateLaporanSheet(ssTarget) {
+  const ss = ssTarget || getLaporanSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_LAPORAN);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_LAPORAN);
+    sheet.appendRow([
+      'ID_Laporan', 'Timestamp', 'NIK_Pelapor', 'Nomor_KK', 'Nama_Pelapor',
+      'Blok', 'No_Rumah', 'Kategori', 'Isi_Laporan', 'Link_Foto',
+      'Status_Laporan', 'Hasil_Tindak_Lanjut', 'Petugas_Penindak'
     ]);
-    sheetLap.getRange(1, 1, 1, 12).setFontWeight('bold');
+    sheet.getRange(1, 1, 1, 13).setFontWeight('bold');
   }
-  return sheetLap;
+  return sheet;
 }
 
 function simpanLaporanWarga(lapData) {
   try {
+    const cleanId = String(lapData.nik || '').trim();
     const cleanPIN = String(lapData.pin || '').trim();
-    const pinRecord = getWargaByNikOrHpFromSecurity(lapData.nik);
-    if (!pinRecord.found || pinRecord.pin !== cleanPIN) return { success: false, message: 'NIK / No. HP belum terdaftar atau PIN Keamanan salah!' };
+    const pinRecord = getWargaByNikOrHpFromSecurity(cleanId);
+    const adminCheck = verifikasiAdmin(cleanId, cleanPIN);
 
-    const ssWarga = getWargaSpreadsheet();
-    const foundAng = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_ANGGOTA)).find(a => a['NIK'] === pinRecord.nik);
-    let blokPelapor = foundAng ? foundAng['Blok'] : '-';
-    let noRumahPelapor = foundAng ? foundAng['No_Rumah'] : '-';
-    let namaPelapor = (foundAng && foundAng['Nama_Lengkap']) ? foundAng['Nama_Lengkap'] : (pinRecord.nama || 'Warga');
-    const targetKK = (foundAng && foundAng['Nomor_KK_Utama']) ? foundAng['Nomor_KK_Utama'] : pinRecord.noKK;
-
-    if (blokPelapor === '-' && targetKK) {
-      const foundKK = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_KK)).find(k => k['Nomor_KK'] === targetKK);
-      if (foundKK) { blokPelapor = foundKK['Blok']; noRumahPelapor = foundKK['No_Rumah']; }
+    const isWargaValid = (pinRecord.found && pinRecord.pin === cleanPIN);
+    if (!isWargaValid && !adminCheck.valid) {
+      return { success: false, message: 'Verifikasi NIK / No. HP & PIN gagal! Pastikan Anda sudah terdaftar.' };
     }
 
-    const cfg = getAppConfig();
-    const sheetLap = getOrCreateLaporanSheet();
-    let fotoUrl = '';
-    if (lapData.fileData && lapData.fileName) {
-      const folderLap = DriveApp.getFolderById(cfg.LAPORAN_FOLDER_ID);
-      fotoUrl = uploadBase64File(folderLap, lapData.fileData, lapData.fileName, `LAP_${lapData.kategori}_${blokPelapor}-${noRumahPelapor}_${namaPelapor}`);
-    }
+    const nikPelapor = isWargaValid ? pinRecord.nik : adminCheck.nik;
+    const noKKPelapor = isWargaValid ? pinRecord.noKK : nikPelapor;
+    const namaPelapor = isWargaValid ? pinRecord.nama : adminCheck.nama;
+    const blokPelapor = isWargaValid ? pinRecord.blok : 'PENGURUS';
+    const rumahPelapor = isWargaValid ? pinRecord.noRumah : '-';
+
+    const ssLap = getLaporanSpreadsheet();
+    const sheetLap = getOrCreateLaporanSheet(ssLap);
 
     const now = new Date();
-    const timestamp = Utilities.formatDate(now, "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
     const idLap = 'LAP-' + Utilities.formatDate(now, "Asia/Jakarta", "yyyyMMddHHmmss");
+    const ts = Utilities.formatDate(now, "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+
+    let fotoUrl = '';
+    if (lapData.fileData && lapData.fileName) {
+      const folder = DriveApp.getFolderById(getAppConfig().LAPORAN_FOLDER_ID);
+      fotoUrl = uploadBase64File(folder, lapData.fileData, lapData.fileName, `${idLap}_${blokPelapor}-${rumahPelapor}`);
+    }
 
     simpanBarisByHeader(sheetLap, -1, {
-      ID_Laporan: idLap, Timestamp: timestamp, NIK_Pelapor: "'" + pinRecord.nik,
-      Blok: blokPelapor, No_Rumah: "'" + noRumahPelapor, Nama_Pelapor: namaPelapor,
-      Kategori: lapData.kategori, Isi_Laporan: lapData.isiLaporan, Link_Foto: fotoUrl,
-      Status_Tindak_Lanjut: 'Menunggu Tindak Lanjut', Hasil_Tindak_Lanjut: '-', Petugas_Penanggung_Jawab: '-'
+      ID_Laporan: idLap, Timestamp: ts, NIK_Pelapor: "'" + nikPelapor, Nomor_KK: "'" + noKKPelapor,
+      Nama_Pelapor: namaPelapor, Blok: blokPelapor, No_Rumah: rumahPelapor ? "'" + rumahPelapor : '-',
+      Kategori: lapData.kategori || 'Umum', Isi_Laporan: lapData.isiLaporan || '',
+      Link_Foto: fotoUrl, Status_Laporan: 'Baru', Hasil_Tindak_Lanjut: '-', Petugas_Penindak: '-'
     });
-    return { success: true, message: `Laporan atas nama ${namaPelapor} (${blokPelapor}-${noRumahPelapor}) berhasil dikirim dengan ID: ${idLap}.` };
+
+    catatLogPerubahan(nikPelapor, namaPelapor, isWargaValid ? 'Warga' : 'Pengurus', 'Kirim Laporan Warga', idLap, `[${lapData.kategori}] ${lapData.isiLaporan}`);
+    return { success: true, message: `Laporan Anda (ID: ${idLap}) berhasil dikirim dan akan segera ditindaklanjuti pengurus!` };
   } catch (error) {
     return { success: false, message: 'Gagal mengirim laporan: ' + error.toString() };
   }
@@ -58,48 +61,54 @@ function simpanLaporanWarga(lapData) {
 function getRiwayatLaporanWarga(identitasInput, pinInput) {
   const cleanPIN = String(pinInput || '').trim();
   const pinRecord = getWargaByNikOrHpFromSecurity(identitasInput);
-  if (!pinRecord.found || pinRecord.pin !== cleanPIN) return { success: false, message: 'NIK / No. HP tidak ditemukan atau PIN salah!' };
+  const adminCheck = verifikasiAdmin(identitasInput, cleanPIN);
+  const isWargaValid = (pinRecord.found && pinRecord.pin === cleanPIN);
 
-  const rows = bacaTabelByHeader(getOrCreateLaporanSheet()).filter(r => r['NIK_Pelapor'] === pinRecord.nik);
-  const list = rows.reverse().map(r => ({
-    idLap: r['ID_Laporan'], waktu: r['Timestamp'], blok: r['Blok'], noRumah: r['No_Rumah'],
-    kategori: r['Kategori'], isi: r['Isi_Laporan'], linkFoto: r['Link_Foto'],
-    status: r['Status_Tindak_Lanjut'] || 'Menunggu Tindak Lanjut',
-    hasil: r['Hasil_Tindak_Lanjut'] || '-', petugas: r['Petugas_Penanggung_Jawab'] || '-'
-  }));
-  return { success: true, namaWarga: pinRecord.nama, list: list };
+  if (!isWargaValid && !adminCheck.valid) {
+    return { success: false, message: 'NIK / No. HP tidak terdaftar atau PIN salah!' };
+  }
+
+  const nikCari = isWargaValid ? pinRecord.nik : adminCheck.nik;
+  const sheetLap = getOrCreateLaporanSheet(getLaporanSpreadsheet());
+  const list = bacaTabelByHeader(sheetLap)
+    .filter(r => r['NIK_Pelapor'] === nikCari)
+    .map(r => ({
+      idLap: r['ID_Laporan'] || '', waktu: r['Timestamp'] || '', kategori: r['Kategori'] || '',
+      isi: r['Isi_Laporan'] || '', linkFoto: r['Link_Foto'] || '',
+      status: r['Status_Laporan'] || 'Baru', hasil: r['Hasil_Tindak_Lanjut'] || '-',
+      petugas: r['Petugas_Penindak'] || '-'
+    })).reverse();
+
+  return { success: true, list: list };
 }
 
-function updateTindakLanjutLaporan(authNik, authPin, idLap, statusBaru, hasilTindakLanjut) {
+function tindakLanjutLaporan(authNik, authPin, idLap, statusBaru, hasilTindakLanjut) {
   const auth = verifikasiAdmin(authNik, authPin);
-  if (!auth.valid) return { success: false, message: 'Sesi pengurus tidak valid! Akses ditolak.' };
+  if (!auth.valid) return { success: false, message: 'Akses ditolak! Verifikasi pengurus gagal.' };
 
-  try {
-    const mapRole = {};
-    getMasterLaporanData().forEach(m => { mapRole[m.jenis.toLowerCase()] = m.allowedRoles; });
+  const sheetLap = getOrCreateLaporanSheet(getLaporanSpreadsheet());
+  const found = bacaTabelByHeader(sheetLap).find(r => r['ID_Laporan'] === String(idLap).trim());
+  if (!found) return { success: false, message: 'ID Laporan tidak ditemukan.' };
 
-    const sheetLap = getOrCreateLaporanSheet();
-    const targetRow = bacaTabelByHeader(sheetLap).find(r => r['ID_Laporan'] === String(idLap).trim());
-    if (!targetRow) return { success: false, message: 'ID Laporan tidak ditemukan.' };
+  const masterLap = getMasterLaporanData();
+      const kat = r['Kategori'] || '';
+      const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
+      const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
+      const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE').split(',').map(b => b.trim().toUpperCase()).filter(Boolean);
+      const canHandle = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
 
-    if (targetRow['Status_Tindak_Lanjut'] === 'Selesai') {
-      return { success: false, message: 'Laporan ini sudah berstatus Selesai dan dikunci secara permanen.' };
-    }
-
-    const kategori = targetRow['Kategori'] || '';
-    const allowedRoles = mapRole[kategori.toLowerCase()] || ['Super Admin'];
-    if (!auth.isSuper && !allowedRoles.includes(auth.role)) {
-      return { success: false, message: `Akses ditolak! Kategori "${kategori}" hanya ditindaklanjuti oleh: ${allowedRoles.join(', ')}.` };
-    }
-
-    const waktuUpdate = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm");
-    simpanBarisByHeader(sheetLap, targetRow._rowNum, {
-      Status_Tindak_Lanjut: statusBaru,
-      Hasil_Tindak_Lanjut: hasilTindakLanjut || '-',
-      Petugas_Penanggung_Jawab: `${auth.nama} (${auth.role} • ${waktuUpdate})`
-    });
-    return { success: true, message: `Laporan ${idLap} berhasil diperbarui (${statusBaru})!` };
-  } catch (error) {
-    return { success: false, message: 'Gagal memperbarui tindak lanjut: ' + error.toString() };
+  if (!bolehProses) {
+    return { success: false, message: `Akses ditolak! Laporan kategori "${kat}" hanya dapat diproses oleh Bidang ${mKat ? mKat.bidangPenanggungJawab : 'terkait'} atau Super Admin.` };
   }
+
+  const ts = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+  const petugasStr = `${auth.nama} (${auth.role} • ${ts})`;
+  simpanBarisByHeader(sheetLap, found._rowNum, {
+    Status_Laporan: statusBaru,
+    Hasil_Tindak_Lanjut: hasilTindakLanjut || '-',
+    Petugas_Penindak: petugasStr
+  });
+
+  catatLogPerubahan(auth.nik, auth.nama, `Pengurus (${auth.role})`, 'Tindak Lanjut Laporan', idLap, `Status: ${statusBaru} • ${hasilTindakLanjut}`);
+  return { success: true, message: `Laporan ${idLap} berhasil diperbarui menjadi "${statusBaru}".` };
 }

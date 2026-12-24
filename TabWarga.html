@@ -1,149 +1,189 @@
 <div id="viewForm">
-  <form id="wargaForm">
-    <div style="margin-bottom:14px;">
-      <label>Jenis Pengajuan</label>
-      <select id="jenisPengajuan" onchange="toggleMode()">
-        <option value="baru">Input Data Warga Baru / Tambah Unit Rumah Baru</option>
-        <option value="update">Update / Perbarui Data KK &amp; Anggota Lama</option>
-      </select>
+  <!-- PANEL SAKELAR MODE BANTUAN PENGURUS (TAB DATA WARGA) -->
+  <div id="adminWargaHelperPanel" class="hidden" style="background:#e7f1ff; border:1px solid #b6d4fe; color:#084298; padding:10px 12px; border-radius:8px; margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div id="adminWargaModeText" style="font-size:12.5px;">
+        <strong>🏠 Mode Rumah Pribadi:</strong> Form di bawah menampilkan data keluarga &amp; rumah Anda sendiri.
+      </div>
+      <button type="button" class="btn btn-blue btn-sm" id="btnToggleBantuWarga" onclick="toggleModeBantuWargaAdmin()">🛠️ Bantu Input / Edit Warga Lain</button>
     </div>
 
-    <div class="auth-box">
-      <div class="row" style="margin-bottom:6px;">
-        <div class="col" style="flex:2;">
+    <div id="adminWargaHelperControls" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px dashed #9ec5fe;">
+      <div style="font-size:12px; color:#084298; margin-bottom:8px;">Pilih unit rumah warga yang ingin Anda bantu perbarui, atau klik <strong>+ Input Warga Baru</strong> untuk mendaftarkan penghuni baru:</div>
+      <div class="row" style="margin-bottom:0; align-items:flex-end;">
+        <div class="col">
+          <label style="color:#084298;">Pilih Blok Rumah</label>
+          <select id="admHelperBlok" onchange="updateDropdownRumah('admHelperBlok', 'admHelperNoRumah')">
+            <option value="">- Pilih Blok -</option>
+          </select>
+        </div>
+        <div class="col">
+          <label style="color:#084298;">Pilih No. Rumah</label>
+          <select id="admHelperNoRumah">
+            <option value="">- Pilih No -</option>
+          </select>
+        </div>
+        <div class="col" style="display:flex; gap:6px; flex:2; min-width:220px;">
+          <button type="button" class="btn btn-blue btn-sm" style="flex:1;" onclick="tarikDataWargaModeAdmin()">Tampilkan Data</button>
+          <button type="button" class="btn btn-amber btn-sm" style="flex:1;" onclick="siapkanInputWargaBaruModeAdmin()">+ Input Warga Baru</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PEMILIH UNIT RUMAH (Jika Warga Memiliki > 1 Rumah) -->
+  <div id="multiRumahSelectorBox" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; padding:12px; border-radius:8px; margin-bottom:14px;">
+    <label style="color:#664d03; margin-bottom:6px;">🏠 Akun Anda Terhubung dengan Beberapa Unit Rumah — Pilih Unit:</label>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <select id="selectUnitRumahWarga" style="flex:2; min-width:200px;"></select>
+      <button type="button" class="btn btn-blue btn-sm" onclick="pilihDanTarikRumahTerpilih()">Tampilkan Data Unit Ini</button>
+    </div>
+  </div>
+
+  <!-- BANNER PENGAJUAN PENDING -->
+  <div id="pendingUpdateNoticeBox" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; color:#664d03; padding:12px; border-radius:8px; margin-bottom:14px;">
+    <div style="font-weight:bold; margin-bottom:4px;">⏳ Sedang Menunggu Verifikasi Admin Kependudukan</div>
+    <div id="pendingUpdateNoticeDetail" style="font-size:12px; margin-bottom:8px; white-space:pre-line;"></div>
+    <div style="font-size:11.5px; margin-bottom:8px;">Anda tidak dapat mengirim perubahan baru sebelum pengajuan ini diverifikasi atau Anda membatalkannya.</div>
+    <button type="button" class="btn btn-red btn-sm" id="btnBatalPendingWarga" onclick="prosesBatalkanPendingWarga()">Batalkan Pengajuan Ini</button>
+  </div>
+
+  <form id="wargaForm" novalidate>
+    <div class="auth-box" id="wargaAuthBox">
+      <div class="row">
+        <div class="col">
+          <label>Jenis Pengajuan *</label>
+          <select id="jenisPengajuan" onchange="toggleMode()">
+            <option value="baru">Pendataan Awal / Warga Baru / Tambah Unit Rumah</option>
+            <option value="update">Update Data Keluarga / Pindah / Perbarui Anggota</option>
+          </select>
+        </div>
+        <div class="col">
           <label id="labelIdentitasAkses">NIK Warga / Pemilik Rumah (16 Digit Angka) *</label>
           <input type="text" inputmode="numeric" id="nikAkses" maxlength="16" placeholder="Wajib 16 digit NIK" required>
         </div>
         <div class="col">
-          <label id="labelPin">Buat PIN Keamanan (6 Digit) *</label>
+          <label id="labelPin">Buat PIN Keamanan (6 Digit Angka) *</label>
           <input type="password" inputmode="numeric" id="pinAkses" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit angka" required>
         </div>
       </div>
 
-      <div id="adminOverrideBox" class="hidden" style="margin-top:8px; padding-top:8px; border-top:1px dashed #9ec5fe;">
-        <label style="color:#084298;">NIK / No. HP Pengurus Paguyuban (Opsional — diisi hanya jika dibuka oleh Pengurus)</label>
-        <input type="text" inputmode="numeric" id="nikAdminOverride" maxlength="16" pattern="(\d{16}|0\d{9,12})" placeholder="Kosongkan jika diisi oleh warga sendiri">
+      <div id="adminOverrideBox" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px dashed #ccc;">
+        <label style="color:#0d6efd;">NIK / No. HP Pengurus (Opsional - Khusus Bantuan Pengurus)</label>
+        <input type="text" inputmode="numeric" id="nikAdminOverride" maxlength="16" placeholder="Kosongkan jika diisi warga sendiri">
       </div>
 
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px;">
         <small class="hint" id="pinHelp">Buat 6 digit angka rahasia untuk mengunci &amp; mengakses layanan portal.</small>
-        <button type="button" class="btn btn-blue btn-sm hidden" id="btnCari" onclick="cekDataLama()">Buka &amp; Tarik Data</button>
-      </div>
-
-      <!-- PEMILIH UNIT RUMAH (MUNCUL OTOMATIS JIKA AKUN MEMILIKI > 1 RUMAH) -->
-      <div id="multiRumahSelectorBox" class="hidden" style="margin-top:10px; padding:10px; background:#fff3cd; border:1px solid #ffecb5; border-radius:6px;">
-        <label style="color:#664d03; margin-bottom:6px;">Akun Anda terhubung dengan lebih dari 1 unit rumah. Pilih unit rumah:</label>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <select id="selectUnitRumahWarga" style="flex:1;"></select>
-          <button type="button" class="btn btn-blue btn-sm" onclick="pilihDanTarikRumahTerpilih()">Buka Rumah Ini</button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-blue btn-sm hidden" id="btnCari" onclick="cekDataLama()">Buka &amp; Tarik Data</button>
+          <button type="button" class="btn btn-red btn-sm hidden" id="btnBatalUpdate" onclick="batalUpdateForm()">Tutup / Batal</button>
         </div>
       </div>
     </div>
 
     <div id="formContentArea">
-      <!-- BANNER NOTIFIKASI PENGAJUAN MENUNGGU VERIFIKASI -->
-      <div id="pendingUpdateNoticeBox" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; color:#664d03; padding:12px; border-radius:8px; margin-bottom:14px;">
-        <div style="font-weight:bold; margin-bottom:4px;">⏳ Pengajuan Perubahan Data Sedang Menunggu Verifikasi Admin</div>
-        <div id="pendingUpdateNoticeDetail" style="font-size:13px; margin-bottom:10px;"></div>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <small style="color:#664d03;">Seluruh kolom input dikunci sementara selama pengajuan di atas belum diverifikasi.</small>
-          <button type="button" class="btn btn-red btn-sm" id="btnBatalPendingWarga" onclick="prosesBatalkanPendingWarga()">Batalkan Pengajuan Ini</button>
+      <div class="sec-title">1. Identitas Unit Rumah &amp; Penanggung Jawab</div>
+      <div class="row">
+        <div class="col">
+          <label>Status Hunian *</label>
+          <select id="hunian" onchange="onHunianChange()" required></select>
         </div>
-      </div>
-
-      <div class="sec-title"><span id="secTitleUtama">1. Data Utama Hunian &amp; Kartu Keluarga (KK)</span></div>
-
-      <div style="margin-bottom:12px;">
-        <label>Status Hunian *</label>
-        <select id="hunian" onchange="onHunianChange()" required></select>
-      </div>
-
-      <div style="margin-bottom:12px;">
-        <label id="lblNomorKK">Nomor Kartu Keluarga Utama (16 Digit Angka) *</label>
-        <input type="text" inputmode="numeric" id="nomorKK" maxlength="16" minlength="16" pattern="\d{16}" oninput="sinkronKKUtamaKeAnggota1()" placeholder="Wajib 16 digit Nomor KK" required>
+        <div class="col">
+          <label id="lblNomorKK">Nomor Kartu Keluarga Utama (16 Digit Angka) *</label>
+          <input type="text" inputmode="numeric" id="nomorKK" maxlength="16" minlength="16" pattern="\d{16}" placeholder="Wajib 16 digit Nomor KK" oninput="sinkronKKUtamaKeAnggota1()" required>
+        </div>
       </div>
 
       <div class="row">
-        <div class="col" style="max-width:130px;">
+        <div class="col">
           <label>Blok *</label>
           <select id="blok" onchange="updateDropdownRumah('blok', 'noRumah')" required></select>
         </div>
-        <div class="col" style="max-width:140px;">
+        <div class="col">
           <label>No. Rumah *</label>
           <select id="noRumah" required></select>
         </div>
-        <div class="col">
+        <div class="col" style="flex:2;">
           <label id="lblNamaUtama">Nama Kepala Keluarga *</label>
-          <input type="text" id="nama" placeholder="Sesuai KK / KTP" required>
+          <input type="text" id="nama" placeholder="Nama lengkap sesuai KK / KTP" required>
         </div>
       </div>
 
-      <div id="wrapHpPemilik" class="hidden" style="margin-bottom:12px;">
-        <label>No. HP Pemilik Rumah (10–13 Angka) *</label>
-        <input type="tel" inputmode="numeric" id="hpPemilik" minlength="10" maxlength="13" pattern="\d{10,13}" placeholder="Contoh: 081234567890">
+      <div class="row" id="wrapHpPemilik">
+        <div class="col">
+          <label>No. HP / WhatsApp Pemilik Rumah (10–13 Angka) *</label>
+          <input type="tel" inputmode="numeric" id="hpPemilik" maxlength="13" minlength="10" pattern="\d{10,13}" placeholder="Contoh: 081234567890">
+        </div>
       </div>
 
-      <div id="alamatAsalUtamaBox" style="background:#f8f9fa; border:1px solid #dee2e6; padding:12px; border-radius:8px; margin-bottom:12px;">
-        <label style="color:#146c43; margin-bottom:8px;">Alamat Sesuai Kartu Keluarga (KK) *</label>
+      <div id="alamatAsalUtamaBox" class="auth-box" style="background:#f8f9fa; margin-top:8px;">
+        <label style="color:#146c43; margin-bottom:8px;">Alamat Asal Sesuai Kartu Keluarga Utama *</label>
         <div class="row">
           <div class="col">
             <label>Provinsi *</label>
-            <select id="asalProvinsi" onchange="onWilayahChange('utama', 'provinsi')"></select>
+            <select id="asalProvinsi" onchange="onWilayahChange('asal', 'provinsi')" required>
+              <option value="">- Pilih Provinsi -</option>
+            </select>
           </div>
           <div class="col">
             <label>Kabupaten / Kota *</label>
-            <select id="asalKabKota" onchange="onWilayahChange('utama', 'kota')"></select>
+            <select id="asalKabKota" onchange="onWilayahChange('asal', 'kota')" required>
+              <option value="">- Pilih Kabupaten / Kota -</option>
+            </select>
           </div>
         </div>
         <div class="row">
           <div class="col">
             <label>Kecamatan *</label>
-            <select id="asalKecamatan" onchange="onWilayahChange('utama', 'kecamatan')"></select>
+            <select id="asalKecamatan" onchange="onWilayahChange('asal', 'kecamatan')" required>
+              <option value="">- Pilih Kecamatan -</option>
+            </select>
           </div>
           <div class="col">
             <label>Kelurahan / Desa *</label>
-            <select id="asalKelurahan"></select>
+            <select id="asalKelurahan" required>
+              <option value="">- Pilih Kelurahan / Desa -</option>
+            </select>
           </div>
         </div>
         <div class="row" style="margin-bottom:0;">
-          <div class="col" style="flex:2;">
-            <label>Alamat Jalan / Dusun / Perumahan *</label>
-            <input type="text" id="asalAlamat" placeholder="Contoh: Perum Patra Grande Blok M1 No. 05">
+          <div class="col" style="flex:3;">
+            <label>Alamat Jalan / Perumahan / Dusun *</label>
+            <input type="text" id="asalAlamat" placeholder="Nama jalan, gang, atau dusun sesuai KK" required>
           </div>
-          <div class="col" style="max-width:95px;">
+          <div class="col" style="flex:1; min-width:80px;">
             <label>RT *</label>
-            <input type="text" inputmode="numeric" id="asalRT" maxlength="4" placeholder="001">
+            <input type="text" inputmode="numeric" id="asalRT" maxlength="4" placeholder="001" required>
           </div>
-          <div class="col" style="max-width:95px;">
+          <div class="col" style="flex:1; min-width:80px;">
             <label>RW *</label>
-            <input type="text" inputmode="numeric" id="asalRW" maxlength="4" placeholder="002">
+            <input type="text" inputmode="numeric" id="asalRW" maxlength="4" placeholder="002" required>
           </div>
         </div>
       </div>
 
-      <div style="margin-bottom:12px;">
-        <label id="lblFileUtama">Foto / Scan Kartu Keluarga (JPG/PNG/PDF)</label>
-        <input type="file" id="fileKK" accept=".jpg,.jpeg,.png,.pdf">
-        <small class="hint" id="hintFileUtama">Maksimal 5 MB. Wajib diunggah saat pendaftaran baru (opsional saat update jika berkas tidak berubah).</small>
-      </div>
-
-      <div style="margin-bottom:12px;">
-        <label>Keterangan Tambahan</label>
-        <input type="text" id="keterangan" placeholder="Opsional (misal: penambahan anggota lahir, pindah, dll)">
+      <div class="row">
+        <div class="col">
+          <label id="lblFileUtama">Foto / Scan Kartu Keluarga (JPG/PNG/PDF)</label>
+          <input type="file" id="fileKK" accept=".jpg,.jpeg,.png,.pdf">
+          <small class="hint">Wajib saat daftar baru. Kosongkan saat update jika tidak mengganti berkas.</small>
+        </div>
+        <div class="col">
+          <label>Keterangan Tambahan</label>
+          <input type="text" id="keterangan" placeholder="Opsional (misal: rumah disewakan, dll)">
+        </div>
       </div>
 
       <div id="sectionAnggotaWrapper">
         <div class="sec-title">
-          <span>2. Daftar Anggota Keluarga (Anggota #1 = Penanggung Jawab Rumah)</span>
-          <button type="button" class="btn btn-blue btn-sm" id="btnTambahAnggota" onclick="tambahBarisAnggota()">+ Tambah Anggota</button>
+          <span>2. Daftar Anggota Keluarga yang Berdomisili</span>
+          <button type="button" class="btn btn-amber btn-sm" onclick="tambahBarisAnggota()">+ Tambah Anggota</button>
         </div>
         <div id="anggotaContainer"></div>
       </div>
 
-      <div style="display:flex; gap:10px; margin-top:15px;">
-        <button type="button" class="btn hidden" id="btnBatalUpdate" style="background:#6c757d; color:#fff; flex:1; padding:11px; font-size:15px;" onclick="batalUpdateForm()">Batal / Tutup Form</button>
-        <button type="submit" class="btn btn-green" id="btnSubmit" style="margin-top:0; flex:2;">Simpan Data Warga</button>
-      </div>
+      <button type="submit" class="btn btn-green" id="btnSubmit">Simpan Data Warga</button>
     </div>
   </form>
 </div>
