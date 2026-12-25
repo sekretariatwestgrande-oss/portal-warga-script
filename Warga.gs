@@ -1,3 +1,12 @@
+function ensureKolomAgamaAnggota_(sheetAng) {
+  if (!sheetAng || sheetAng.getLastColumn() < 1) return;
+  const headers = sheetAng.getRange(1, 1, 1, sheetAng.getLastColumn()).getDisplayValues()[0].map(h => String(h || '').trim());
+  if (!headers.includes('Agama')) {
+    const nextCol = sheetAng.getLastColumn() + 1;
+    sheetAng.getRange(1, nextCol).setValue('Agama').setFontWeight('bold');
+  }
+}
+
 function getOrCreateWargaSheets_(ssTarget) {
   const ss = ssTarget || getWargaSpreadsheet();
   let sheetKK = ss.getSheetByName(SHEET_KK);
@@ -16,11 +25,13 @@ function getOrCreateWargaSheets_(ssTarget) {
     sheetAng = ss.insertSheet(SHEET_ANGGOTA);
     sheetAng.appendRow([
       'Timestamp', 'Nomor_KK_Utama', 'Blok', 'No_Rumah', 'NIK', 'Nomor_KK_Anggota', 'Nama_Lengkap',
-      'Hubungan', 'Jenis_Kelamin', 'Pekerjaan', 'Tempat_Lahir', 'Tanggal_Lahir', 'No_HP',
+      'Hubungan', 'Jenis_Kelamin', 'Agama', 'Pekerjaan', 'Tempat_Lahir', 'Tanggal_Lahir', 'No_HP',
       'Link_File_KTP', 'Link_File_KK_Anggota',
       'Alamat_Asal', 'RT_Asal', 'RW_Asal', 'Kelurahan_Asal', 'Kecamatan_Asal', 'KabKota_Asal', 'Provinsi_Asal'
     ]);
-    sheetAng.getRange(1, 1, 1, 22).setFontWeight('bold');
+    sheetAng.getRange(1, 1, 1, 23).setFontWeight('bold');
+  } else {
+    ensureKolomAgamaAnggota_(sheetAng);
   }
   return { ss: ss, sheetKK: sheetKK, sheetAng: sheetAng };
 }
@@ -69,6 +80,11 @@ function cariDataKKByNik(identitasInput, pinInput, nikAdminOverride, targetBlokP
     return { found: false, message: 'NIK / No. HP tidak terdaftar atau PIN salah! Akses ditolak.' };
   }
 
+  const bolehBantuWarga = Boolean(
+    (adminSelf.valid && (adminSelf.canBantuWarga || adminSelf.canWarga)) ||
+    (adminOverrideCheck.valid && (adminOverrideCheck.canBantuWarga || adminOverrideCheck.canWarga))
+  );
+
   const nikEfektif = isWargaAuth ? pinRecord.nik : adminSelf.nik;
   const noKKEfektif = isWargaAuth ? pinRecord.noKK : '';
   const tipeWarga = isWargaAuth ? (pinRecord.tipeWarga || 'UTAMA') : 'UTAMA';
@@ -81,7 +97,7 @@ function cariDataKKByNik(identitasInput, pinInput, nikAdminOverride, targetBlokP
 
   let foundKK = null;
 
-  if (isAdminAuth && targetBlokPilih && targetNoRumahPilih && (cleanAdm || !isWargaAuth)) {
+  if (bolehBantuWarga && targetBlokPilih && targetNoRumahPilih && (cleanAdm || !isWargaAuth)) {
     foundKK = rowsKK.find(k =>
       cocokRumah_(k['Blok'], k['No_Rumah'], targetBlokPilih, targetNoRumahPilih) &&
       (!targetKKPilih || k['Nomor_KK'] === targetKKPilih)
@@ -114,7 +130,7 @@ function cariDataKKByNik(identitasInput, pinInput, nikAdminOverride, targetBlokP
         cocokRumah_(k['Blok'], k['No_Rumah'], targetBlokPilih, targetNoRumahPilih) &&
         (!targetKKPilih || k['Nomor_KK'] === targetKKPilih)
       );
-      if (!foundKK && isAdminAuth) {
+      if (!foundKK && bolehBantuWarga) {
         foundKK = rowsKK.find(k =>
           cocokRumah_(k['Blok'], k['No_Rumah'], targetBlokPilih, targetNoRumahPilih) &&
           (!targetKKPilih || k['Nomor_KK'] === targetKKPilih)
@@ -124,8 +140,7 @@ function cariDataKKByNik(identitasInput, pinInput, nikAdminOverride, targetBlokP
       foundKK = daftarMilik[0];
     } else if (daftarMilik.length > 1) {
       return {
-        found: false,
-        multipleHouses: true,
+        found: false, multipleHouses: true,
         daftarRumah: daftarMilik.map(k => ({
           blok: k['Blok'], noRumah: normalisasiNoRumah_(k['No_Rumah']),
           nomorKK: k['Nomor_KK'], hunian: k['Status_Hunian'], nama: k['Nama_Kepala_Keluarga']
@@ -147,7 +162,8 @@ function cariDataKKByNik(identitasInput, pinInput, nikAdminOverride, targetBlokP
     .map(a => ({
       nik: a['NIK'] || '', kkAnggota: a['Nomor_KK_Anggota'] || noKK,
       nama: a['Nama_Lengkap'] || '', hubungan: a['Hubungan'] || '',
-      jk: a['Jenis_Kelamin'] || '', pekerjaan: a['Pekerjaan'] || '',
+      jk: a['Jenis_Kelamin'] || '', agama: a['Agama'] || '',
+      pekerjaan: a['Pekerjaan'] || '',
       tempatLahir: a['Tempat_Lahir'] || '', tglLahir: a['Tanggal_Lahir'] || '',
       hpAnggota: a['No_HP'] || '', linkKtp: a['Link_File_KTP'] || '',
       linkKkAnggota: a['Link_File_KK_Anggota'] || '', asalAlamat: a['Alamat_Asal'] || '',
@@ -344,6 +360,7 @@ function prosesDataWarga(formData) {
 }
 
 function terapkanPayloadDataWarga_(ss, sheetKK, sheetAng, p) {
+  ensureKolomAgamaAnggota_(sheetAng);
   const timestamp = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
   const blok = p.blok;
   const noRumahPad = normalisasiNoRumah_(p.noRumahPad);
@@ -379,7 +396,7 @@ function terapkanPayloadDataWarga_(ss, sheetKK, sheetAng, p) {
     const newAnggotaRows = p.anggotaList.map(ang => ({
       Timestamp: timestamp, Nomor_KK_Utama: "'" + cleanNoKK, Blok: blok, No_Rumah: "'" + noRumahPad,
       NIK: "'" + ang.nik, Nomor_KK_Anggota: "'" + (ang.kkAnggota || cleanNoKK),
-      Nama_Lengkap: ang.nama, Hubungan: ang.hubungan, Jenis_Kelamin: ang.jk,
+      Nama_Lengkap: ang.nama, Hubungan: ang.hubungan, Jenis_Kelamin: ang.jk, Agama: ang.agama || '',
       Pekerjaan: ang.pekerjaan || '-', Tempat_Lahir: ang.tempatLahir || '', Tanggal_Lahir: "'" + (ang.tglLahir || ''),
       No_HP: ang.hpAnggota ? "'" + normalisasiNoHP(ang.hpAnggota) : '',
       Link_File_KTP: ang.finalKtpUrl || '', Link_File_KK_Anggota: ang.finalKkAnggotaUrl || '',
@@ -411,10 +428,7 @@ function terapkanPayloadDataWarga_(ss, sheetKK, sheetAng, p) {
         });
       } else {
         simpanBarisByHeader(sheetPin, r._rowNum, {
-          Blok: '',
-          No_Rumah: '',
-          Tipe_Akun: 'NONAKTIF',
-          Terakhir_Diubah: timestamp
+          Blok: '', No_Rumah: '', Tipe_Akun: 'NONAKTIF', Terakhir_Diubah: timestamp
         });
       }
     }
@@ -540,7 +554,7 @@ function postingSnapshotWargaBulanan(authNik, authPin, periodeBulanTahun) {
       const noRumahPad = normalisasiNoRumah_(k['No_Rumah']);
       const angStr = listAng
         .filter(a => a['Nomor_KK_Utama'] === k['Nomor_KK'] && cocokRumah_(a['Blok'], a['No_Rumah'], k['Blok'], noRumahPad))
-        .map(a => `${a['Nama_Lengkap']} (${a['NIK']} • ${a['Hubungan']})`).join('; ');
+        .map(a => `${a['Nama_Lengkap']} (${a['NIK']} • ${a['Hubungan']}${a['Agama'] ? ' • ' + a['Agama'] : ''})`).join('; ');
       return {
         Periode_Snapshot: "'" + cleanPeriode, Waktu_Posting: waktuPost, Petugas_Posting: petugasStr,
         Blok: k['Blok'] || '', No_Rumah: "'" + noRumahPad, Nomor_KK: "'" + (k['Nomor_KK'] || ''),
@@ -572,7 +586,6 @@ function getOrCreatePinWargaSheet() {
   }
   return sheet;
 }
-
 
 function getWargaByNikOrHpFromSecurity(identitasInput) {
   const cleanId = String(identitasInput || '').trim();

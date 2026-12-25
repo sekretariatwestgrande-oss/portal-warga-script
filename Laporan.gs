@@ -83,32 +83,39 @@ function getRiwayatLaporanWarga(identitasInput, pinInput) {
 }
 
 function tindakLanjutLaporan(authNik, authPin, idLap, statusBaru, hasilTindakLanjut) {
-  const auth = verifikasiAdmin(authNik, authPin);
-  if (!auth.valid) return { success: false, message: 'Akses ditolak! Verifikasi pengurus gagal.' };
+  try {
+    const auth = verifikasiAdmin(authNik, authPin);
+    if (!auth.valid) return { success: false, message: 'Akses ditolak! Verifikasi pengurus gagal.' };
 
-  const sheetLap = getOrCreateLaporanSheet(getLaporanSpreadsheet());
-  const found = bacaTabelByHeader(sheetLap).find(r => r['ID_Laporan'] === String(idLap).trim());
-  if (!found) return { success: false, message: 'ID Laporan tidak ditemukan.' };
+    const sheetLap = getOrCreateLaporanSheet(getLaporanSpreadsheet());
+    const targetId = String(idLap || '').trim().toUpperCase();
+    const found = bacaTabelByHeader(sheetLap).find(r => String(r['ID_Laporan'] || '').trim().toUpperCase() === targetId);
+    if (!found) return { success: false, message: 'ID Laporan "' + targetId + '" tidak ditemukan.' };
 
-  const masterLap = getMasterLaporanData();
-      const kat = r['Kategori'] || '';
-      const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
-      const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
-      const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE').split(',').map(b => b.trim().toUpperCase()).filter(Boolean);
-      const canHandle = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
+    const masterLap = getMasterLaporanData();
+    const kat = found['Kategori'] || '';
+    const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
+    const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
+    const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE').split(',').map(b => b.trim().toUpperCase()).filter(Boolean);
+    const canHandle = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
 
-  if (!bolehProses) {
-    return { success: false, message: `Akses ditolak! Laporan kategori "${kat}" hanya dapat diproses oleh Bidang ${mKat ? mKat.bidangPenanggungJawab : 'terkait'} atau Super Admin.` };
+    if (!canHandle) {
+      return { success: false, message: `Akses ditolak! Laporan kategori "${kat}" hanya dapat diproses oleh Bidang ${mKat ? mKat.bidangPenanggungJawab : 'terkait'} atau Super Admin.` };
+    }
+
+    const ts = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+    const petugasStr = `${auth.nama} (${auth.role} • ${ts})`;
+    const rowIndex = found._rowNum || found._rowNumber;
+
+    simpanBarisByHeader(sheetLap, rowIndex, {
+      Status_Laporan: statusBaru,
+      Hasil_Tindak_Lanjut: hasilTindakLanjut || '-',
+      Petugas_Penindak: petugasStr
+    });
+
+    catatLogPerubahan(auth.nik, auth.nama, `Pengurus (${auth.role})`, 'Tindak Lanjut Laporan', targetId, `Status: ${statusBaru} • ${hasilTindakLanjut}`);
+    return { success: true, message: `Laporan ${targetId} berhasil diperbarui menjadi "${statusBaru}".` };
+  } catch (error) {
+    return { success: false, message: 'Gagal menindaklanjuti laporan: ' + error.toString() };
   }
-
-  const ts = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
-  const petugasStr = `${auth.nama} (${auth.role} • ${ts})`;
-  simpanBarisByHeader(sheetLap, found._rowNum, {
-    Status_Laporan: statusBaru,
-    Hasil_Tindak_Lanjut: hasilTindakLanjut || '-',
-    Petugas_Penindak: petugasStr
-  });
-
-  catatLogPerubahan(auth.nik, auth.nama, `Pengurus (${auth.role})`, 'Tindak Lanjut Laporan', idLap, `Status: ${statusBaru} • ${hasilTindakLanjut}`);
-  return { success: true, message: `Laporan ${idLap} berhasil diperbarui menjadi "${statusBaru}".` };
 }

@@ -1,363 +1,531 @@
 <script>
-  let currentIplInfoRumah = null;
-  let isAdminHelpingIplMode = false;
+  let isModeBantuIplAdmin = false;
+  let iplTarifBulananAktif = 0;
+  let iplSaldoRumahAktif = 0;
+  let iplDaftarInsidentilAktif = new Array();
 
-  function toggleModeBantuIplAdmin(paksaModeBantu) {
-    if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
-    isAdminHelpingIplMode = (typeof paksaModeBantu === 'boolean') ? paksaModeBantu : !isAdminHelpingIplMode;
-    const txt = document.getElementById('adminIplModeText');
-    const btn = document.getElementById('btnToggleBantuIpl');
+  function initIplSession() {
+    if (!sesiPortalAktif) return;
+    const s = sesiPortalAktif;
 
-    if (isAdminHelpingIplMode) {
-      if (txt) txt.innerHTML = '<strong>🛠️ Mode Bantuan Pengurus IPL Aktif:</strong> Pilih <strong>Blok</strong> dan <strong>No. Rumah</strong> warga untuk menarik nama, nomor WA, dan riwayat IPL unit tersebut.';
-      if (btn) { btn.textContent = '🏠 Kembali ke Rumah Pribadi'; btn.className = 'btn btn-amber btn-sm'; }
-      document.getElementById('iplBlok').value = '';
+    const isExistingWarga = Boolean(s.isWarga && Array.isArray(s.wargaData?.daftarRumah) && s.wargaData.daftarRumah.length > 0);
+    const bolehBantuIpl = Boolean(s.isAdmin && s.adminData && (s.adminData.isSuper || s.adminData.canBantuIpl));
+    const isAdminNonWargaIpl = Boolean(!isExistingWarga && bolehBantuIpl);
+
+    const now = new Date();
+    const tglInp = document.getElementById('iplTgl');
+    const jamInp = document.getElementById('iplJam');
+    if (tglInp && !tglInp.value) {
+      tglInp.value = String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
+    }
+    if (jamInp && !jamInp.value) {
+      jamInp.value = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    }
+
+    const btnToggle = document.getElementById('btnToggleBantuIpl');
+    const txtMode = document.getElementById('adminIplModeText');
+
+    if (isAdminNonWargaIpl) {
+      isModeBantuIplAdmin = true;
+      toggleHiddenSafe('adminIplHelperBanner', false);
+      if (btnToggle) btnToggle.classList.add('hidden');
+      if (txtMode) txtMode.innerHTML = '<strong>🛠️ Mode Bantuan Pengurus (BANTU_IPL):</strong> Pilih Blok dan Nomor Rumah warga yang dibantu pembayarannya.';
+      terapkanModeRumahIpl();
+      muatRiwayatIplWarga();
+      return;
+    }
+
+    isModeBantuIplAdmin = false;
+    toggleHiddenSafe('adminIplHelperBanner', !bolehBantuIpl);
+    if (btnToggle) {
+      btnToggle.classList.remove('hidden');
+      btnToggle.textContent = '🛠️ Bantu Input IPL Warga Lain';
+    }
+    if (txtMode) txtMode.innerHTML = '<strong>🏠 Mode Rumah Pribadi:</strong> Form di bawah menampilkan data IPL rumah Anda sendiri.';
+
+    terapkanModeRumahIpl();
+    muatRiwayatIplWarga();
+  }
+
+  function toggleModeBantuIplAdmin() {
+    const isExistingWarga = Boolean(sesiPortalAktif && sesiPortalAktif.isWarga && Array.isArray(sesiPortalAktif.wargaData?.daftarRumah) && sesiPortalAktif.wargaData.daftarRumah.length > 0);
+    if (!isExistingWarga) return;
+
+    isModeBantuIplAdmin = !isModeBantuIplAdmin;
+    const btnToggle = document.getElementById('btnToggleBantuIpl');
+    const txtMode = document.getElementById('adminIplModeText');
+    if (isModeBantuIplAdmin) {
+      if (btnToggle) btnToggle.textContent = '↩️ Kembali ke Rumah Pribadi';
+      if (txtMode) txtMode.innerHTML = '<strong>🛠️ Mode Bantuan Pengurus:</strong> Pilih Blok dan Nomor Rumah warga yang dibantu pembayarannya.';
+    } else {
+      if (btnToggle) btnToggle.textContent = '🛠️ Bantu Input IPL Warga Lain';
+      if (txtMode) txtMode.innerHTML = '<strong>🏠 Mode Rumah Pribadi:</strong> Form di bawah menampilkan data IPL rumah Anda sendiri.';
+    }
+    terapkanModeRumahIpl();
+    muatRiwayatIplWarga();
+  }
+
+  function terapkanModeRumahIpl() {
+    if (!sesiPortalAktif) return;
+    const s = sesiPortalAktif;
+    const daftarRumah = (s.wargaData && Array.isArray(s.wargaData.daftarRumah)) ? s.wargaData.daftarRumah : new Array();
+    const selBlok = document.getElementById('iplBlok');
+    const selRumah = document.getElementById('iplNoRumah');
+
+    if (isModeBantuIplAdmin || daftarRumah.length === 0) {
+      if (selBlok) selBlok.disabled = false;
+      if (selRumah) selRumah.disabled = false;
+      setValSafe('iplNama', '');
+      setValSafe('iplWa', '');
+      toggleHiddenSafe('iplSewaNoticeBox', true);
+      toggleHiddenSafe('iplForm', false);
+      cekPeriodeIplOtomatis();
+    } else {
+      const r0 = daftarRumah.item ? daftarRumah.item(0) : daftarRumah[0];
+      if (selBlok) selBlok.value = r0.blok;
       updateDropdownRumah('iplBlok', 'iplNoRumah');
-      document.getElementById('iplNama').value = '';
-      document.getElementById('iplWa').value = '';
-      document.getElementById('hintPeriodeIpl').textContent = 'Pilih Blok & No. Rumah warga yang ingin dibantu.';
-      document.getElementById('boxRiwayatIplWarga').classList.add('hidden');
-    } else {
-      if (txt) txt.innerHTML = '<strong>🏠 Mode Rumah Pribadi:</strong> Form di bawah menampilkan data IPL rumah Anda sendiri.';
-      if (btn) { btn.textContent = '🛠️ Bantu Input IPL Warga Lain'; btn.className = 'btn btn-blue btn-sm'; }
-      kunciIdentitasDiSemuaTab(sesiPortalAktif);
+      if (selRumah) selRumah.value = r0.noRumah;
+      if (selBlok) selBlok.disabled = (daftarRumah.length === 1);
+      if (selRumah) selRumah.disabled = (daftarRumah.length === 1);
+      setValSafe('iplNama', r0.nama || s.nama || '');
+      setValSafe('iplWa', s.noHp || '');
+      cekPeriodeIplOtomatis();
     }
   }
 
-  function hitungSimulasiCakupanIpl() {
-    const hint = document.getElementById('hintPeriodeIpl');
-    if (!currentIplInfoRumah || !hint) return;
-    const nom = parseInt(String(document.getElementById('iplNominal').value || '0').replace(/\D/g, ''), 10) || 0;
-    const saldo = currentIplInfoRumah.saldoRumah || 0;
-    const tarif = currentIplInfoRumah.tarifBulanan || 0;
-    if (nom <= 0 || tarif <= 0) { hint.textContent = currentIplInfoRumah.info; return; }
+  function onJenisBayarIplChange() {
+    const jenis = document.getElementById('iplJenisBayar')?.value || 'RUTIN';
+    const wrapIns = document.getElementById('wrapPilihPosInsidentil');
+    const selJmlBln = document.getElementById('iplJumlahBulan');
+    const selBln = document.getElementById('iplPeriodeBulan');
+    const selThn = document.getElementById('iplPeriodeTahun');
 
-    const blnAwal = document.getElementById('iplPeriodeBulan').value;
-    const thnAwal = document.getElementById('iplPeriodeTahun').value;
-    const mulaiStr = `${blnAwal}/${thnAwal}`;
-
-    const hitungBulanAkhir = (awalMMYYYY, jmlBln) => {
-      const p = awalMMYYYY.split('/');
-      let m = parseInt(p.at(0), 10) + (jmlBln - 1);
-      let y = parseInt(p.at(1), 10);
-      while (m > 12) { m -= 12; y += 1; }
-      return String(m).padStart(2, '0') + '/' + String(y);
-    };
-
-    if (saldo < 0) {
-      const kurang = Math.abs(saldo);
-      if (nom < kurang) {
-        document.getElementById('iplJumlahBulan').value = '1';
-        hint.textContent = `ℹ️ Simulasi: Melunasi Rp ${nom.toLocaleString('id-ID')} dari kekurangan ${mulaiStr} (Sisa kurang bayar: Rp ${(kurang - nom).toLocaleString('id-ID')}).`;
-      } else if (nom === kurang) {
-        document.getElementById('iplJumlahBulan').value = '1';
-        hint.textContent = `✅ Simulasi: Lunas pas untuk kekurangan bulan ${mulaiStr} (Rp ${kurang.toLocaleString('id-ID')}).`;
-      } else {
-        const sisa = nom - kurang;
-        const blnLanjut = Math.floor(sisa / tarif);
-        const kembalian = sisa % tarif;
-        if (blnLanjut >= 1) {
-          const totalBlnInput = Math.min(12, 1 + blnLanjut);
-          document.getElementById('iplJumlahBulan').value = String(totalBlnInput);
-          const akhirStr = hitungBulanAkhir(mulaiStr, totalBlnInput);
-          hint.textContent = `✅ Simulasi Otomatis: Rp ${kurang.toLocaleString('id-ID')} melunasi kurang bayar ${mulaiStr} + menutup ${blnLanjut} bulan berikutnya s/d ${akhirStr}` + (kembalian > 0 ? ` (Lebih bayar Rp ${kembalian.toLocaleString('id-ID')}).` : ' (Lunas Pas).');
-        } else {
-          document.getElementById('iplJumlahBulan').value = '1';
-          hint.textContent = `✅ Simulasi: Melunasi ${mulaiStr} + saldo lebih bayar Rp ${sisa.toLocaleString('id-ID')}.`;
-        }
-      }
+    if (jenis === 'INSIDENTIL') {
+      if (wrapIns) wrapIns.classList.remove('hidden');
+      if (selJmlBln) { selJmlBln.value = '1'; selJmlBln.disabled = true; }
+      onPosInsidentilChange();
+    } else if (jenis === 'SUKARELA') {
+      if (wrapIns) wrapIns.classList.add('hidden');
+      if (selJmlBln) { selJmlBln.value = '1'; selJmlBln.disabled = true; }
+      if (selBln) selBln.disabled = false;
+      if (selThn) selThn.disabled = false;
+      const hintEl = document.getElementById('hintPeriodeIpl');
+      if (hintEl) hintEl.textContent = 'Mode Iuran Sukarela / Non-Wajib: Silakan masukkan nominal sukarela Anda (tidak memengaruhi saldo kewajiban rutin).';
     } else {
-      const danaTotal = nom + saldo;
-      const blnTercover = Math.floor(danaTotal / tarif);
-      const sisaLebih = danaTotal % tarif;
-      if (blnTercover >= 1) {
-        const totalBlnInput = Math.min(12, blnTercover);
-        document.getElementById('iplJumlahBulan').value = String(totalBlnInput);
-        const akhirStr = hitungBulanAkhir(mulaiStr, totalBlnInput);
-        hint.textContent = `✅ Simulasi Otomatis: Nominal Rp ${nom.toLocaleString('id-ID')} mencakup pembayaran ${blnTercover} bulan (${mulaiStr} s/d ${akhirStr})` + (sisaLebih > 0 ? ` (Lebih bayar Rp ${sisaLebih.toLocaleString('id-ID')}).` : ' (Lunas Pas).');
-      }
+      if (wrapIns) wrapIns.classList.add('hidden');
+      if (selJmlBln) selJmlBln.disabled = false;
+      if (selBln) selBln.disabled = false;
+      if (selThn) selThn.disabled = false;
+      cekPeriodeIplOtomatis();
     }
   }
 
-  ['iplNominal', 'iplPeriodeBulan', 'iplPeriodeTahun'].forEach(elId => {
-    const el = document.getElementById(elId);
-    if (el) el.addEventListener(elId === 'iplNominal' ? 'input' : 'change', hitungSimulasiCakupanIpl);
-  });
+  function onMetodeBayarIplChange() {
+    const metode = String(document.getElementById('iplMetode')?.value || '').toLowerCase();
+    const isTunai = metode.includes('tunai');
+    const fileInp = document.getElementById('iplFile');
+    const lblFile = document.getElementById('lblIplFile');
+
+    if (fileInp) fileInp.required = !isTunai;
+    if (lblFile) {
+      lblFile.textContent = isTunai
+        ? 'Upload Bukti / Kwitansi Tunai (Opsional untuk Tunai, JPG/PNG/PDF, Maks 5MB)'
+        : 'Upload Bukti Transfer / Kwitansi (JPG/PNG/PDF, Maks 5MB) *';
+    }
+  }
+
+  function onPosInsidentilChange() {
+    const sel = document.getElementById('iplPosInsidentilSelect');
+    if (!sel || sel.options.length === 0) return;
+    const opt = sel.options.item(sel.selectedIndex);
+    if (!opt) return;
+    const per = opt.dataset.periode || '';
+    const nom = opt.dataset.nominal || '';
+    const parts = per.split('/');
+    if (parts.length === 2) {
+      setValSafe('iplPeriodeBulan', parts[0]);
+      setValSafe('iplPeriodeTahun', parts[1]);
+    }
+    if (nom && Number(nom) > 0) setValSafe('iplNominal', nom);
+    const hintEl = document.getElementById('hintPeriodeIpl');
+    if (hintEl) hintEl.textContent = `Iuran Insidentil dikunci pada periode ${per} (dapat dibayar meskipun masih ada tunggakan IPL rutin).`;
+  }
 
   function cekPeriodeIplOtomatis() {
-    const blok = document.getElementById('iplBlok').value;
-    const rumah = document.getElementById('iplNoRumah').value;
-    const hint = document.getElementById('hintPeriodeIpl');
-    if (!blok || !rumah) return;
+    if (!sesiPortalAktif) return;
+    const blok = document.getElementById('iplBlok')?.value || '';
+    const noRumah = document.getElementById('iplNoRumah')?.value || '';
+    const jenisBayar = document.getElementById('iplJenisBayar')?.value || 'RUTIN';
+    if (!blok || !noRumah) return;
 
-    const isModeBantuIpl = Boolean(sesiPortalAktif && sesiPortalAktif.isAdmin && sesiPortalAktif.adminData && sesiPortalAktif.adminData.canIpl && isAdminHelpingIplMode);
+    google.script.run.withSuccessHandler(function(hak) {
+      const txtNotice = document.getElementById('iplSewaNoticeText');
+      if (hak && !hak.bolehBayar) {
+        if (txtNotice) txtNotice.textContent = hak.message;
+        toggleHiddenSafe('iplSewaNoticeBox', false);
+        toggleHiddenSafe('iplForm', true);
+      } else {
+        toggleHiddenSafe('iplSewaNoticeBox', true);
+        toggleHiddenSafe('iplForm', false);
+      }
+    }).cekHakAksesIplWarga(sesiPortalAktif.nik, sesiPortalAktif.pin, blok, noRumah, jenisBayar);
 
-    if (isModeBantuIpl) {
+    if (isModeBantuIplAdmin) {
       google.script.run.withSuccessHandler(function(info) {
         if (info && info.success) {
-          if (info.nama) document.getElementById('iplNama').value = info.nama;
-          if (info.noHp) document.getElementById('iplWa').value = info.noHp;
+          if (info.nama) setValSafe('iplNama', info.nama);
+          if (info.noHp) setValSafe('iplWa', info.noHp);
         }
-      }).getInfoPenghuniRumahUntukIpl(sesiPortalAktif.nik, sesiPortalAktif.pin, blok, rumah);
+      }).getInfoPenghuniRumahUntukIpl(sesiPortalAktif.nik, sesiPortalAktif.pin, blok, noRumah);
       muatRiwayatIplWarga();
-    } else if (sesiPortalAktif && sesiPortalAktif.isWarga) {
-      google.script.run.withSuccessHandler(function(hak) {
-        const boxSewa = document.getElementById('iplSewaNoticeBox');
-        const txtSewa = document.getElementById('iplSewaNoticeText');
-        const formIpl = document.getElementById('iplForm');
-        if (hak && hak.success && !hak.bolehBayar) {
-          txtSewa.textContent = hak.message;
-          boxSewa.classList.remove('hidden');
-          formIpl.classList.add('hidden');
-          muatRiwayatIplWarga();
-        } else {
-          boxSewa.classList.add('hidden');
-          formIpl.classList.remove('hidden');
-        }
-      }).cekHakAksesIplWarga(sesiPortalAktif.nik, sesiPortalAktif.pin, blok, rumah);
     }
 
-    hint.textContent = 'Mengecek riwayat periode pembayaran terakhir...';
     google.script.run.withSuccessHandler(function(res) {
-      if (res && res.bulan && res.tahun) {
-        currentIplInfoRumah = res;
-        document.getElementById('iplPeriodeBulan').value = res.bulan;
-        document.getElementById('iplPeriodeTahun').value = res.tahun;
-        hint.textContent = res.info;
-        hitungSimulasiCakupanIpl();
+      if (!res) return;
+      iplTarifBulananAktif = res.tarifBulanan || 0;
+      iplSaldoRumahAktif = res.saldoRumah || 0;
+      iplDaftarInsidentilAktif = res.daftarInsidentil || new Array();
+
+      const selIns = document.getElementById('iplPosInsidentilSelect');
+      if (selIns) {
+        selIns.innerHTML = '';
+        if (iplDaftarInsidentilAktif.length === 0) {
+          const o = document.createElement('option'); o.value = ''; o.textContent = '- Belum ada pos insidentil aktif -'; selIns.appendChild(o);
+        } else {
+          iplDaftarInsidentilAktif.forEach(item => {
+            const o = document.createElement('option');
+            o.value = item.namaPos;
+            o.textContent = `${item.namaPos} • Periode ${item.periode} (Rp ${Number(item.nominal).toLocaleString('id-ID')})`;
+            o.dataset.periode = item.periode;
+            o.dataset.nominal = item.nominal;
+            selIns.appendChild(o);
+          });
+        }
       }
-    }).getNextPeriodeIPL(blok, rumah);
+
+      if (jenisBayar === 'RUTIN') {
+        if (res.bulan) setValSafe('iplPeriodeBulan', res.bulan);
+        if (res.tahun) setValSafe('iplPeriodeTahun', res.tahun);
+        const hintEl = document.getElementById('hintPeriodeIpl');
+        if (hintEl) hintEl.textContent = res.info || '';
+        hitungSaranNominalIPL();
+      } else if (jenisBayar === 'INSIDENTIL') {
+        onPosInsidentilChange();
+      }
+    }).getNextPeriodeIPL(blok, noRumah);
   }
 
-  document.getElementById('iplForm').addEventListener('submit', async function(e) {
+  function hitungSaranNominalIPL() {
+    const jenisBayar = document.getElementById('iplJenisBayar')?.value || 'RUTIN';
+    if (jenisBayar !== 'RUTIN') return;
+    const blok = document.getElementById('iplBlok')?.value || '';
+    const noRumah = document.getElementById('iplNoRumah')?.value || '';
+    const bln = document.getElementById('iplPeriodeBulan')?.value || '01';
+    const thn = document.getElementById('iplPeriodeTahun')?.value || String(new Date().getFullYear());
+    const jmlBln = parseInt(document.getElementById('iplJumlahBulan')?.value || '1', 10) || 1;
+
+    if (jmlBln === 1 || !blok || !noRumah) {
+      let totalTagihan = iplTarifBulananAktif;
+      if (iplSaldoRumahAktif < 0) totalTagihan += Math.abs(iplSaldoRumahAktif);
+      else if (iplSaldoRumahAktif > 0) totalTagihan = Math.max(0, totalTagihan - iplSaldoRumahAktif);
+      if (totalTagihan > 0) setValSafe('iplNominal', String(totalTagihan));
+      return;
+    }
+
+    google.script.run.withSuccessHandler(function(est) {
+      if (!est) return;
+      let totalTagihan = est.totalTagihan || (iplTarifBulananAktif * jmlBln);
+      if (iplSaldoRumahAktif < 0) totalTagihan += Math.abs(iplSaldoRumahAktif);
+      else if (iplSaldoRumahAktif > 0) totalTagihan = Math.max(0, totalTagihan - iplSaldoRumahAktif);
+      if (totalTagihan > 0) setValSafe('iplNominal', String(totalTagihan));
+    }).getEstimasiTagihanRapelIPL(blok, noRumah, `${bln}/${thn}`, jmlBln);
+  }
+
+  ['iplJumlahBulan', 'iplPeriodeBulan', 'iplPeriodeTahun'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', hitungSaranNominalIPL);
+  });
+
+  document.getElementById('iplForm')?.addEventListener('submit', async function(e) {
     e.preventDefault();
-    const fileIn = document.getElementById('iplFile');
-    if (fileIn.files.length === 0) { alert('Harap unggah bukti transfer IPL.'); return; }
-    const btn = document.getElementById('btnSubmitIpl'); btn.disabled = true; btn.textContent = 'Mengunggah Bukti & Mengirim...';
-    try {
-      const fileObj = await readFileAsBase64(fileIn.files.item(0));
-      const iplData = {
-        nik: document.getElementById('iplKK').value.trim(), pin: document.getElementById('iplPin').value.trim(),
-        blok: document.getElementById('iplBlok').value, noRumah: document.getElementById('iplNoRumah').value,
-        nama: document.getElementById('iplNama').value.trim(), noWa: document.getElementById('iplWa').value.trim(),
-        tglTransfer: document.getElementById('iplTgl').value.trim(), jamTransfer: document.getElementById('iplJam').value.trim(),
-        periodeBulan: document.getElementById('iplPeriodeBulan').value, periodeTahun: document.getElementById('iplPeriodeTahun').value,
-        jumlahBulan: document.getElementById('iplJumlahBulan').value,
-        metode: document.getElementById('iplMetode').value, nominal: document.getElementById('iplNominal').value.trim(),
-        keterangan: document.getElementById('iplKeterangan').value.trim(), fileData: fileObj.data, fileName: fileObj.name
-      };
-      google.script.run.withSuccessHandler(function(res) {
-        const box = document.getElementById('alertBox');
-        box.classList.remove('hidden', 'alert-ok', 'alert-err');
-        box.classList.add(res.success ? 'alert-ok' : 'alert-err');
-        box.textContent = res.message; btn.disabled = false; btn.textContent = 'Kirim Bukti Pembayaran IPL';
-        if (res.success) {
-          const savedNik = document.getElementById('iplKK').value;
-          const savedPin = document.getElementById('iplPin').value;
-          const savedBlok = document.getElementById('iplBlok').value;
-          const savedRumah = document.getElementById('iplNoRumah').value;
-          document.getElementById('iplForm').reset();
-          if (sesiPortalAktif) {
-            document.getElementById('iplKK').value = savedNik;
-            document.getElementById('iplPin').value = savedPin;
-            if (isAdminHelpingIplMode) {
-              document.getElementById('iplBlok').value = savedBlok;
-              updateDropdownRumah('iplBlok', 'iplNoRumah', savedRumah);
-              muatRiwayatIplWarga();
-            } else {
-              kunciIdentitasDiSemuaTab(sesiPortalAktif);
-              muatRiwayatIplWarga();
-            }
-            if (sesiPortalAktif.isAdmin && typeof muatDashboard === 'function') muatDashboard();
-          }
-          document.getElementById('iplPeriodeTahun').value = String(new Date().getFullYear());
-        }
-        window.scrollTo(0, 0);
-      }).simpanPembayaranIPL(iplData);
-    } catch (err) { alert(err); btn.disabled = false; btn.textContent = 'Kirim Bukti Pembayaran IPL'; }
+    if (!sesiPortalAktif) { alert('Sesi tidak valid. Silakan login ulang.'); return; }
+
+    const metodeBayar = document.getElementById('iplMetode')?.value || '';
+    const isTunai = metodeBayar.toLowerCase().includes('tunai');
+    const fileInp = document.getElementById('iplFile');
+    const hasFile = Boolean(fileInp && fileInp.files && fileInp.files.length > 0);
+
+    if (!isTunai && !hasFile) {
+      alert('Bukti transfer IPL wajib diunggah untuk pembayaran non-tunai.');
+      return;
+    }
+
+    let fileData = '';
+    let fileName = '';
+    if (hasFile) {
+      if (fileInp.files.item(0).size > 5 * 1024 * 1024) {
+        alert('Ukuran file bukti pembayaran maksimal 5 MB.');
+        return;
+      }
+      fileData = await bacaFileBase64(fileInp.files.item(0));
+      fileName = fileInp.files.item(0).name;
+    }
+
+    const btn = document.getElementById('btnSubmitIpl');
+    if (btn) { btn.disabled = true; btn.textContent = 'Mengunggah Bukti & Menyimpan...'; }
+
+    const iplData = {
+      nik: sesiPortalAktif.nik,
+      pin: sesiPortalAktif.pin,
+      jenisBayar: document.getElementById('iplJenisBayar')?.value || 'RUTIN',
+      blok: document.getElementById('iplBlok')?.value || '',
+      noRumah: document.getElementById('iplNoRumah')?.value || '',
+      nama: document.getElementById('iplNama')?.value.trim() || '',
+      noWa: document.getElementById('iplWa')?.value.trim() || '',
+      tglTransfer: document.getElementById('iplTgl')?.value.trim() || '',
+      jamTransfer: document.getElementById('iplJam')?.value.trim() || '',
+      periodeBulan: document.getElementById('iplPeriodeBulan')?.value || '',
+      periodeTahun: document.getElementById('iplPeriodeTahun')?.value || '',
+      jumlahBulan: document.getElementById('iplJumlahBulan')?.value || '1',
+      metode: document.getElementById('iplMetode')?.value || '',
+      nominal: document.getElementById('iplNominal')?.value.trim() || '',
+      keterangan: document.getElementById('iplKeterangan')?.value.trim() || '',
+      fileData: fileData,
+      fileName: fileName
+    };
+
+    google.script.run.withSuccessHandler(function(res) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Kirim Bukti Pembayaran IPL'; }
+      tampilkanPesan(res.message, res.success);
+      if (res.success) {
+        setValSafe('iplKeterangan', '');
+        fileInp.value = '';
+        cekPeriodeIplOtomatis();
+        muatRiwayatIplWarga();
+      }
+    }).withFailureHandler(function(err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Kirim Bukti Pembayaran IPL'; }
+      tampilkanPesan('Gagal mengirim pembayaran IPL: ' + (err && err.message ? err.message : err), false);
+    }).simpanPembayaranIPL(iplData);
   });
 
   function muatRiwayatIplWarga() {
-    const idWarga = document.getElementById('cekIplKK').value.trim();
-    const pin = document.getElementById('cekIplPin').value.trim();
-    const blokPilih = document.getElementById('iplBlok').value;
-    const rumahPilih = document.getElementById('iplNoRumah').value;
-    const isModeBantuIpl = Boolean(sesiPortalAktif && sesiPortalAktif.isAdmin && sesiPortalAktif.adminData && sesiPortalAktif.adminData.canIpl && isAdminHelpingIplMode);
+    if (!sesiPortalAktif) return;
+    const tBlok = isModeBantuIplAdmin ? (document.getElementById('iplBlok')?.value || '') : '';
+    const tRumah = isModeBantuIplAdmin ? (document.getElementById('iplNoRumah')?.value || '') : '';
 
-    if (!isNikOrHpValid(idWarga) || !/^\d{6}$/.test(pin)) {
-      alert('Masukkan NIK (16 digit) atau No. HP (08...) beserta 6 digit PIN.');
-      return;
-    }
-    if (isModeBantuIpl && (!blokPilih || !rumahPilih)) {
-      alert('Pilih Blok dan Nomor Rumah warga pada form di atas terlebih dahulu untuk melihat riwayat IPL unit tersebut.');
-      return;
-    }
-
-    const btn = document.getElementById('btnCekIplWarga');
-    btn.disabled = true; btn.textContent = 'Memuat...';
     google.script.run.withSuccessHandler(function(res) {
-      btn.disabled = false; btn.textContent = 'Tampilkan / Segarkan Riwayat IPL';
-      if (!res.success) { alert(res.message); return; }
-      document.getElementById('boxRiwayatIplWarga').classList.remove('hidden');
-      const tbody = document.getElementById('tbodyRiwayatIplWarga'); tbody.innerHTML = '';
-      if (res.list.length === 0) {
-        const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 7;
-        td.textContent = 'Belum ada riwayat pembayaran IPL untuk unit rumah ini.'; tr.appendChild(td); tbody.appendChild(tr); return;
+      const tbody = document.getElementById('tbodyRiwayatIplWarga');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      toggleHiddenSafe('boxRiwayatIplWarga', false);
+
+      if (!res || !res.success || !res.list || res.list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td'); td.colSpan = 7; td.style.textAlign = 'center';
+        td.textContent = 'Belum ada riwayat pembayaran IPL.';
+        tr.appendChild(td); tbody.appendChild(tr); return;
       }
+
       res.list.forEach(item => {
         const tr = document.createElement('tr');
-        const nomFmt = 'Rp ' + Number(String(item.nominal || '0').replace(/\D/g, '')).toLocaleString('id-ID');
-        const infoSplit = (item.rincianSplit && item.rincianSplit !== '-')
-          ? `${item.rincianSplit} • Saldo: ${item.saldoAkhir}`
-          : `${item.metode}${item.keterangan && item.keterangan !== '-' ? ' (' + item.keterangan + ')' : ''}`;
-        [`${item.idTrx} (${item.tglTransfer})`, `${item.blok}-${item.noRumah} (${item.namaPembayar})`, item.periode, nomFmt, infoSplit].forEach(v => {
-          const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
-        });
-        const tdB = document.createElement('td');
-        if (item.linkBukti) { const a = document.createElement('a'); a.href = item.linkBukti; a.target = '_blank'; a.textContent = 'Lihat Bukti'; tdB.appendChild(a); } else tdB.textContent = '-';
-        tr.appendChild(tdB);
-        const tdS = document.createElement('td');
+        const td1 = document.createElement('td'); td1.textContent = `${item.idTrx} (${item.tglTransfer})`;
+        const td2 = document.createElement('td'); td2.textContent = `Blok ${item.blok}-${item.noRumah} • ${item.namaPembayar || '-'}`;
+        const td3 = document.createElement('td'); td3.textContent = item.periode;
+        const td4 = document.createElement('td'); td4.textContent = `Rp ${Number(item.nominal).toLocaleString('id-ID')} (${item.metode})`;
+
+        const td5 = document.createElement('td');
+        td5.textContent = `${item.rincianSplit || '-'} | Saldo: ${item.saldoAkhir || '-'}`;
+
+        const td6 = document.createElement('td');
+        if (item.linkBukti) {
+          const a = document.createElement('a'); a.href = item.linkBukti; a.target = '_blank'; a.textContent = 'Lihat Bukti'; td6.appendChild(a);
+        } else {
+          td6.textContent = '-';
+        }
+
+        const td7 = document.createElement('td');
         const sp = document.createElement('span');
         sp.className = 'badge ' + (item.status === 'Terverifikasi' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
-        sp.textContent = item.status + (item.verifikator && item.verifikator !== '-' ? ' • ' + item.verifikator : '');
-        tdS.appendChild(sp); tr.appendChild(tdS); tbody.appendChild(tr);
+        sp.textContent = item.status; td7.appendChild(sp);
+
+        tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4); tr.appendChild(td5); tr.appendChild(td6); tr.appendChild(td7);
+        tbody.appendChild(tr);
       });
-    }).getRiwayatIPLWarga(idWarga, pin, isModeBantuIpl ? blokPilih : '', isModeBantuIpl ? rumahPilih : '');
+    }).getRiwayatIPLWarga(sesiPortalAktif.nik, sesiPortalAktif.pin, tBlok, tRumah);
   }
 
-  document.getElementById('lapForm').addEventListener('submit', async function(e) {
+  document.getElementById('lapForm')?.addEventListener('submit', async function(e) {
     e.preventDefault();
-    const btn = document.getElementById('btnSubmitLap'); btn.disabled = true; btn.textContent = 'Mengirim Laporan...';
-    try {
-      const fileIn = document.getElementById('lapFile');
-      let fileObj = { data: '', name: '' };
-      if (fileIn.files.length > 0) fileObj = await readFileAsBase64(fileIn.files.item(0));
-      const lapData = {
-        nik: document.getElementById('lapKK').value.trim(), pin: document.getElementById('lapPin').value.trim(),
-        kategori: document.getElementById('lapKategori').value, isiLaporan: document.getElementById('lapIsi').value.trim(),
-        fileData: fileObj.data, fileName: fileObj.name
-      };
-      google.script.run.withSuccessHandler(function(res) {
-        const box = document.getElementById('alertBox');
-        box.classList.remove('hidden', 'alert-ok', 'alert-err');
-        box.classList.add(res.success ? 'alert-ok' : 'alert-err');
-        box.textContent = res.message; btn.disabled = false; btn.textContent = 'Kirim Laporan Warga';
-        if (res.success) {
-          const savedNik = document.getElementById('lapKK').value;
-          const savedPin = document.getElementById('lapPin').value;
-          document.getElementById('lapForm').reset();
-          if (sesiPortalAktif) { document.getElementById('lapKK').value = savedNik; document.getElementById('lapPin').value = savedPin; }
-        }
-        window.scrollTo(0, 0);
-      }).simpanLaporanWarga(lapData);
-    } catch (err) { alert(err); btn.disabled = false; btn.textContent = 'Kirim Laporan Warga'; }
+    if (!sesiPortalAktif) { alert('Sesi tidak valid. Silakan login ulang.'); return; }
+
+    const fotoInp = document.getElementById('lapFile');
+    let fileData = null, fileName = null;
+    if (fotoInp && fotoInp.files.length > 0) {
+      if (fotoInp.files.item(0).size > 5 * 1024 * 1024) { alert('Ukuran foto laporan maksimal 5 MB.'); return; }
+      fileData = await bacaFileBase64(fotoInp.files.item(0));
+      fileName = fotoInp.files.item(0).name;
+    }
+
+    const btn = document.getElementById('btnSubmitLap');
+    if (btn) { btn.disabled = true; btn.textContent = 'Mengirim Laporan...'; }
+
+    const lapData = {
+      nik: document.getElementById('lapKK')?.value.trim() || sesiPortalAktif.nik,
+      pin: document.getElementById('lapPin')?.value.trim() || sesiPortalAktif.pin,
+      kategori: document.getElementById('lapKategori')?.value || '',
+      isiLaporan: document.getElementById('lapIsi')?.value.trim() || '',
+      fileData: fileData,
+      fileName: fileName
+    };
+
+    google.script.run.withSuccessHandler(function(res) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Kirim Laporan Warga'; }
+      tampilkanPesan(res.message, res.success);
+      if (res.success) {
+        setValSafe('lapIsi', '');
+        if (fotoInp) fotoInp.value = '';
+        muatRiwayatLaporanWarga();
+      }
+    }).withFailureHandler(function(err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Kirim Laporan Warga'; }
+      tampilkanPesan('Gagal mengirim laporan: ' + (err && err.message ? err.message : err), false);
+    }).simpanLaporanWarga(lapData);
   });
 
   function muatRiwayatLaporanWarga() {
-    const idWarga = document.getElementById('cekLapKK').value.trim();
-    const pin = document.getElementById('cekLapPin').value.trim();
-    if (!isNikOrHpValid(idWarga) || !/^\d{6}$/.test(pin)) { alert('Masukkan NIK (16 digit) atau No. HP (08...) beserta 6 digit PIN.'); return; }
-    const btn = document.getElementById('btnCekLapWarga'); btn.disabled = true; btn.textContent = 'Memuat...';
+    if (!sesiPortalAktif) return;
+    const nikCek = document.getElementById('cekLapKK')?.value.trim() || sesiPortalAktif.nik;
+    const pinCek = document.getElementById('cekLapPin')?.value.trim() || sesiPortalAktif.pin;
+
     google.script.run.withSuccessHandler(function(res) {
-      btn.disabled = false; btn.textContent = 'Lihat Laporan Saya';
-      if (!res.success) { alert(res.message); return; }
-      document.getElementById('boxRiwayatLapWarga').classList.remove('hidden');
-      const tbody = document.getElementById('tbodyRiwayatLapWarga'); tbody.innerHTML = '';
-      if (res.list.length === 0) {
-        const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 6;
-        td.textContent = 'Belum ada riwayat laporan untuk akun ini.'; tr.appendChild(td); tbody.appendChild(tr); return;
+      const tbody = document.getElementById('tbodyRiwayatLapWarga');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      toggleHiddenSafe('boxRiwayatLapWarga', false);
+
+      if (!res || !res.success || !res.list || res.list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td'); td.colSpan = 6; td.style.textAlign = 'center';
+        td.textContent = 'Belum ada riwayat laporan yang Anda kirim.';
+        tr.appendChild(td); tbody.appendChild(tr); return;
       }
       res.list.forEach(item => {
         const tr = document.createElement('tr');
-        [`${item.idLap} (${item.waktu})`, item.kategori, item.isi].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
-        const tdF = document.createElement('td');
-        if (item.linkFoto) { const a = document.createElement('a'); a.href = item.linkFoto; a.target = '_blank'; a.textContent = 'Lihat Foto'; tdF.appendChild(a); } else tdF.textContent = '-';
-        tr.appendChild(tdF);
-        const tdS = document.createElement('td');
+        [item.idLap + ' (' + item.waktu + ')', item.kategori, item.isi].forEach(v => {
+          const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+        });
+        const tdFoto = document.createElement('td');
+        if (item.linkFoto) {
+          const a = document.createElement('a'); a.href = item.linkFoto; a.target = '_blank'; a.textContent = 'Foto'; tdFoto.appendChild(a);
+        } else { tdFoto.textContent = '-'; }
+        tr.appendChild(tdFoto);
+
+        const tdSt = document.createElement('td');
         const sp = document.createElement('span');
         sp.className = 'badge ' + (item.status === 'Selesai' ? 'bg-ok' : (item.status === 'Sedang Ditindaklanjuti' ? 'bg-wait' : 'bg-no'));
-        sp.textContent = item.status; tdS.appendChild(sp); tr.appendChild(tdS);
-        const tdH = document.createElement('td');
-        tdH.textContent = (item.hasil && item.hasil !== '-' ? item.hasil : 'Belum ada catatan') + (item.petugas && item.petugas !== '-' ? ' • Oleh: ' + item.petugas : '');
-        tr.appendChild(tdH); tbody.appendChild(tr);
+        sp.textContent = item.status; tdSt.appendChild(sp);
+        tr.appendChild(tdSt);
+
+        const tdHasil = document.createElement('td'); tdHasil.textContent = item.hasil || '-';
+        tr.appendChild(tdHasil); tbody.appendChild(tr);
       });
-    }).getRiwayatLaporanWarga(idWarga, pin);
+    }).getRiwayatLaporanWarga(nikCek, pinCek);
   }
 
-  document.getElementById('invForm').addEventListener('submit', function(e) {
+  document.getElementById('invForm')?.addEventListener('submit', function(e) {
     e.preventDefault();
-    const btn = document.getElementById('btnSubmitInv'); btn.disabled = true; btn.textContent = 'Mengajukan Peminjaman...';
+    if (!sesiPortalAktif) { alert('Sesi tidak valid. Silakan login ulang.'); return; }
+
+    const btn = document.getElementById('btnSubmitInv');
+    if (btn) { btn.disabled = true; btn.textContent = 'Mengajukan Peminjaman...'; }
+
     const pinjamData = {
-      nik: document.getElementById('invNik').value.trim(), pin: document.getElementById('invPin').value.trim(),
-      barang: document.getElementById('invBarang').value, jumlah: document.getElementById('invJumlah').value,
-      tglMulai: document.getElementById('invTglMulai').value.trim(), tglSelesai: document.getElementById('invTglSelesai').value.trim(),
-      keperluan: document.getElementById('invKeperluan').value.trim()
+      nik: document.getElementById('invNik')?.value.trim() || sesiPortalAktif.nik,
+      pin: document.getElementById('invPin')?.value.trim() || sesiPortalAktif.pin,
+      barang: document.getElementById('invBarang')?.value || '',
+      jumlah: document.getElementById('invJumlah')?.value || '1',
+      tglMulai: document.getElementById('invTglMulai')?.value.trim() || '',
+      tglSelesai: document.getElementById('invTglSelesai')?.value.trim() || '',
+      keperluan: document.getElementById('invKeperluan')?.value.trim() || ''
     };
+
     google.script.run.withSuccessHandler(function(res) {
-      const box = document.getElementById('alertBox');
-      box.classList.remove('hidden', 'alert-ok', 'alert-err');
-      box.classList.add(res.success ? 'alert-ok' : 'alert-err');
-      box.textContent = res.message; btn.disabled = false; btn.textContent = 'Ajukan Peminjaman Inventaris';
+      if (btn) { btn.disabled = false; btn.textContent = 'Ajukan Peminjaman Inventaris'; }
+      tampilkanPesan(res.message, res.success);
       if (res.success) {
-        const savedNik = document.getElementById('invNik').value;
-        const savedPin = document.getElementById('invPin').value;
-        document.getElementById('invForm').reset();
-        if (sesiPortalAktif) { document.getElementById('invNik').value = savedNik; document.getElementById('invPin').value = savedPin; }
+        setValSafe('invKeperluan', '');
+        muatRiwayatInvWarga();
       }
-      window.scrollTo(0, 0);
+    }).withFailureHandler(function(err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Ajukan Peminjaman Inventaris'; }
+      tampilkanPesan('Gagal mengajukan peminjaman: ' + (err && err.message ? err.message : err), false);
     }).simpanPeminjamanInventaris(pinjamData);
   });
 
   function muatRiwayatInvWarga() {
-    const idWarga = document.getElementById('cekInvNik').value.trim();
-    const pin = document.getElementById('cekInvPin').value.trim();
-    if (!isNikOrHpValid(idWarga) || !/^\d{6}$/.test(pin)) { alert('Masukkan NIK (16 digit) atau No. HP (08...) beserta 6 digit PIN.'); return; }
-    const btn = document.getElementById('btnCekInvWarga'); btn.disabled = true; btn.textContent = 'Memuat...';
+    if (!sesiPortalAktif) return;
+    const nikCek = document.getElementById('cekInvNik')?.value.trim() || sesiPortalAktif.nik;
+    const pinCek = document.getElementById('cekInvPin')?.value.trim() || sesiPortalAktif.pin;
+
     google.script.run.withSuccessHandler(function(res) {
-      btn.disabled = false; btn.textContent = 'Lihat Peminjaman';
-      if (!res.success) { alert(res.message); return; }
-      document.getElementById('boxRiwayatInvWarga').classList.remove('hidden');
-      const tbody = document.getElementById('tbodyRiwayatInvWarga'); tbody.innerHTML = '';
-      if (res.list.length === 0) {
-        const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 6;
-        td.textContent = 'Belum ada riwayat peminjaman inventaris untuk akun ini.'; tr.appendChild(td); tbody.appendChild(tr); return;
+      const tbody = document.getElementById('tbodyRiwayatInvWarga');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      toggleHiddenSafe('boxRiwayatInvWarga', false);
+
+      if (!res || !res.success || !res.list || res.list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td'); td.colSpan = 6; td.style.textAlign = 'center';
+        td.textContent = 'Belum ada riwayat peminjaman inventaris.';
+        tr.appendChild(td); tbody.appendChild(tr); return;
       }
       res.list.forEach(item => {
         const tr = document.createElement('tr');
-        [`${item.idPinjam} (${item.waktu})`, `${item.barang} (${item.jumlah} unit)`, `${item.tglMulai} s/d ${item.tglSelesai}`, item.keperluan].forEach(v => {
+        [
+          `${item.idPinjam} (${item.waktu})`,
+          `${item.barang} (${item.jumlah} unit)`,
+          `${item.tglMulai} s/d ${item.tglSelesai}`,
+          item.keperluan
+        ].forEach(v => {
           const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
         });
-        const tdS = document.createElement('td');
+        const tdSt = document.createElement('td');
         const sp = document.createElement('span');
-        sp.className = 'badge ' + (item.status === 'Sudah Dikembalikan' || item.status === 'Disetujui / Dipinjam' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
-        sp.textContent = item.status; tdS.appendChild(sp); tr.appendChild(tdS);
-        const tdC = document.createElement('td');
-        tdC.textContent = (item.catatan && item.catatan !== '-' ? item.catatan : '-') + (item.petugas && item.petugas !== '-' ? ' • ' + item.petugas : '');
-        tr.appendChild(tdC); tbody.appendChild(tr);
+        sp.className = 'badge ' + (item.status === 'Sudah Dikembalikan' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
+        sp.textContent = item.status; tdSt.appendChild(sp);
+        tr.appendChild(tdSt);
+
+        const tdCat = document.createElement('td'); tdCat.textContent = item.catatan || '-';
+        tr.appendChild(tdCat); tbody.appendChild(tr);
       });
-    }).getRiwayatPeminjamanWarga(idWarga, pin);
+    }).getRiwayatPeminjamanWarga(nikCek, pinCek);
   }
 
   function prosesUbahPin() {
-    const idWarga = document.getElementById('resetKK').value.trim();
-    const verif = document.getElementById('resetVerif').value.trim();
-    const newPin = document.getElementById('resetNewPin').value.trim();
-    if (!isNikOrHpValid(idWarga) || !/^\d{6}$/.test(verif) || !/^\d{6}$/.test(newPin)) {
-      alert('Pastikan NIK/No. HP valid, PIN Lama 6 digit, dan PIN Baru 6 digit angka.'); return;
+    if (!sesiPortalAktif) { alert('Sesi tidak valid. Silakan login ulang.'); return; }
+    const idIn = document.getElementById('resetKK')?.value.trim() || sesiPortalAktif.nik;
+    const pinLama = document.getElementById('resetVerif')?.value.trim() || '';
+    const pinBaru = document.getElementById('resetNewPin')?.value.trim() || '';
+
+    if (!/^\d{6}$/.test(pinLama) || !/^\d{6}$/.test(pinBaru)) {
+      alert('PIN Lama dan PIN Baru wajib 6 digit angka.'); return;
     }
-    const btn = document.getElementById('btnResetPin'); btn.disabled = true; btn.textContent = 'Memproses...';
+
+    const btn = document.getElementById('btnResetPin');
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan PIN Baru...'; }
+
     google.script.run.withSuccessHandler(function(res) {
-      btn.disabled = false; btn.textContent = 'Simpan PIN Baru'; alert(res.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Simpan PIN Baru'; }
+      tampilkanPesan(res.message, res.success);
       if (res.success) {
-        document.getElementById('resetNewPin').value = '';
-        if (sesiPortalAktif && res.newPin) {
-          sesiPortalAktif.pin = res.newPin;
-          kunciIdentitasDiSemuaTab(sesiPortalAktif);
-        } else {
-          document.getElementById('resetKK').value = '';
-          document.getElementById('resetVerif').value = '';
-        }
+        sesiPortalAktif.pin = res.newPin || pinBaru;
+        ['pinAkses', 'iplPin', 'cekIplPin', 'lapPin', 'cekLapPin', 'invPin', 'cekInvPin', 'adminPinInput'].forEach(id => setValSafe(id, sesiPortalAktif.pin));
+        setValSafe('resetVerif', '');
+        setValSafe('resetNewPin', '');
       }
-    }).ubahPinWarga(idWarga, verif, newPin);
+    }).withFailureHandler(function(err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Simpan PIN Baru'; }
+      tampilkanPesan('Gagal mengubah PIN: ' + (err && err.message ? err.message : err), false);
+    }).ubahPinWarga(idIn, pinLama, pinBaru);
   }
 </script>

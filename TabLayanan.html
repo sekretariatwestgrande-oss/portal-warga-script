@@ -1,17 +1,9 @@
 <!-- TAB 3: LAPOR WARGA -->
 <div id="viewLap" class="hidden">
   <form id="lapForm">
-    <div class="auth-box">
-      <div class="row" style="margin-bottom:0;">
-        <div class="col">
-          <label>NIK (16 Digit) atau No. HP (08...) *</label>
-          <input type="text" inputmode="numeric" id="lapKK" maxlength="16" placeholder="Masukkan 16 digit NIK atau No. HP" required>
-        </div>
-        <div class="col">
-          <label>PIN Keamanan (6 Digit Angka) *</label>
-          <input type="password" inputmode="numeric" id="lapPin" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit angka" required>
-        </div>
-      </div>
+    <div id="lapAuthBox" class="auth-box hidden">
+      <input type="hidden" id="lapKK">
+      <input type="hidden" id="lapPin">
     </div>
 
     <div class="sec-title">Sampaikan Laporan / Aspirasi / Aduan Lingkungan</div>
@@ -40,21 +32,13 @@
 
   <div class="sec-title" style="margin-top:24px;">
     <span>Riwayat &amp; Status Tindak Lanjut Laporan Saya</span>
-    <button type="button" class="btn btn-blue btn-sm" id="btnCekLapWarga" onclick="muatRiwayatLaporanWarga()">Lihat Laporan Saya</button>
+    <button type="button" class="btn btn-blue btn-sm" id="btnCekLapWarga" onclick="muatRiwayatLaporanWarga()">🔄 Segarkan Riwayat</button>
   </div>
-  <div class="auth-box">
-    <div class="row" style="margin-bottom:0;">
-      <div class="col">
-        <label>NIK (16 Digit) atau No. HP (08...) *</label>
-        <input type="text" inputmode="numeric" id="cekLapKK" maxlength="16" placeholder="Masukkan 16 digit NIK atau No. HP">
-      </div>
-      <div class="col">
-        <label>PIN Keamanan (6 Digit Angka) *</label>
-        <input type="password" inputmode="numeric" id="cekLapPin" maxlength="6" placeholder="6 digit angka">
-      </div>
-    </div>
+  <div id="cekLapAuthBox" class="hidden">
+    <input type="hidden" id="cekLapKK">
+    <input type="hidden" id="cekLapPin">
   </div>
-  <div id="boxRiwayatLapWarga" class="table-wrap hidden">
+  <div id="boxRiwayatLapWarga" class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -74,17 +58,9 @@
 <!-- TAB 4: PINJAM INVENTARIS -->
 <div id="viewInv" class="hidden">
   <form id="invForm">
-    <div class="auth-box">
-      <div class="row" style="margin-bottom:0;">
-        <div class="col">
-          <label>NIK (16 Digit) atau No. HP (08...) *</label>
-          <input type="text" inputmode="numeric" id="invNik" maxlength="16" placeholder="Masukkan 16 digit NIK atau No. HP" required>
-        </div>
-        <div class="col">
-          <label>PIN Keamanan (6 Digit Angka) *</label>
-          <input type="password" inputmode="numeric" id="invPin" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit angka" required>
-        </div>
-      </div>
+    <div id="invAuthBox" class="auth-box hidden">
+      <input type="hidden" id="invNik">
+      <input type="hidden" id="invPin">
     </div>
 
     <div class="sec-title">Formulir Peminjaman Barang Inventaris Paguyuban</div>
@@ -124,21 +100,13 @@
 
   <div class="sec-title" style="margin-top:24px;">
     <span>Riwayat Peminjaman Inventaris Saya</span>
-    <button type="button" class="btn btn-blue btn-sm" id="btnCekInvWarga" onclick="muatRiwayatInvWarga()">Lihat Peminjaman</button>
+    <button type="button" class="btn btn-blue btn-sm" id="btnCekInvWarga" onclick="muatRiwayatInvWarga()">🔄 Segarkan Riwayat</button>
   </div>
-  <div class="auth-box">
-    <div class="row" style="margin-bottom:0;">
-      <div class="col">
-        <label>NIK (16 Digit) atau No. HP (08...) *</label>
-        <input type="text" inputmode="numeric" id="cekInvNik" maxlength="16" placeholder="Masukkan 16 digit NIK atau No. HP">
-      </div>
-      <div class="col">
-        <label>PIN Keamanan (6 Digit Angka) *</label>
-        <input type="password" inputmode="numeric" id="cekInvPin" maxlength="6" placeholder="6 digit angka">
-      </div>
-    </div>
+  <div id="cekInvAuthBox" class="hidden">
+    <input type="hidden" id="cekInvNik">
+    <input type="hidden" id="cekInvPin">
   </div>
-  <div id="boxRiwayatInvWarga" class="table-wrap hidden">
+  <div id="boxRiwayatInvWarga" class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -158,12 +126,12 @@
 <!-- TAB 5: UBAH PIN WARGA -->
 <div id="viewPin" class="hidden">
   <div class="auth-box">
-    <div class="sec-title" style="margin-top:0;">Ubah PIN Keamanan Warga</div>
+    <div class="sec-title" style="margin-top:0;">Ubah PIN Keamanan Akun</div>
     <p class="hint" style="margin-bottom:12px;">Masukkan PIN Lama Anda untuk membuat PIN Keamanan 6 digit yang baru. Jika Anda juga Pengurus, PIN pengurus otomatis disinkronkan.</p>
     <div class="row">
       <div class="col">
-        <label>NIK (16 Digit) atau No. HP (08...) *</label>
-        <input type="text" inputmode="numeric" id="resetKK" maxlength="16" placeholder="Masukkan 16 digit NIK atau No. HP">
+        <label>NIK Akun Aktif (Terkunci)</label>
+        <input type="text" inputmode="numeric" id="resetKK" maxlength="16" readonly disabled>
       </div>
       <div class="col">
         <label>PIN Keamanan Lama (6 Digit) *</label>

@@ -1,3 +1,28 @@
+function hitungUmurDetail_(tglLahirStr) {
+  const match = String(tglLahirStr || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return null;
+  const dd = parseInt(match[1], 10);
+  const mm = parseInt(match[2], 10) - 1;
+  const yyyy = parseInt(match[3], 10);
+  const tglLahir = new Date(yyyy, mm, dd);
+  if (isNaN(tglLahir.getTime())) return null;
+
+  const today = new Date();
+  let tahun = today.getFullYear() - tglLahir.getFullYear();
+  let bulan = today.getMonth() - tglLahir.getMonth();
+  if (today.getDate() < tglLahir.getDate()) bulan--;
+  if (bulan < 0) {
+    tahun--;
+    bulan += 12;
+  }
+  if (tahun < 0) return null;
+  return {
+    tahun: tahun,
+    bulan: bulan,
+    label: tahun > 0 ? `${tahun} Tahun ${bulan} Bulan` : `${bulan} Bulan`
+  };
+}
+
 function getDashboardData(authNik, authPin) {
   const auth = verifikasiAdmin(authNik, authPin);
   if (!auth.valid) return { success: false, message: 'Akses ditolak! NIK / No. HP atau PIN Pengurus salah.' };
@@ -7,8 +32,36 @@ function getDashboardData(authNik, authPin) {
     const listKK = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_KK));
     const listAng = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_ANGGOTA));
     const listPin = bacaTabelByHeader(getOrCreatePinWargaSheet());
+    const initCfg = getPortalInitConfig();
+
+    const bolehLihatKKUtuh = Boolean(auth.isSuper || auth.canWarga || auth.canDokumenWarga);
 
     let totalJiwa = 0;
+    let totalPria = 0;
+    let totalWanita = 0;
+    let totalBalita = 0;
+    let totalLansia = 0;
+    const rekapAgama = {};
+    (initCfg.agamaList || []).forEach(ag => { rekapAgama[ag] = 0; });
+
+    listAng.forEach(a => {
+      const jk = String(a['Jenis_Kelamin'] || '').toLowerCase();
+      if (jk.includes('laki')) totalPria++;
+      else if (jk.includes('perempuan')) totalWanita++;
+
+      const umur = hitungUmurDetail_(a['Tanggal_Lahir']);
+      if (umur) {
+        if (umur.tahun < 5) totalBalita++;
+        if (umur.tahun >= 60) totalLansia++;
+      }
+
+      const agRaw = String(a['Agama'] || '').trim();
+      if (agRaw) {
+        const keyCocok = Object.keys(rekapAgama).find(k => k.toLowerCase() === agRaw.toLowerCase()) || agRaw;
+        rekapAgama[keyCocok] = (rekapAgama[keyCocok] || 0) + 1;
+      }
+    });
+
     const wargaList = listKK.map(k => {
       const noRumahPad = normalisasiNoRumah_(k['No_Rumah']);
       const anggotaUnit = listAng.filter(a => a['Nomor_KK_Utama'] === k['Nomor_KK'] && cocokRumah_(a['Blok'], a['No_Rumah'], k['Blok'], noRumahPad));
@@ -17,11 +70,13 @@ function getDashboardData(authNik, authPin) {
 
       const pinMatch = listPin.find(p => p['Nomor_KK'] === k['Nomor_KK'] && cocokRumah_(p['Blok'], p['No_Rumah'], k['Blok'], noRumahPad));
       const nikAkun = pinMatch ? pinMatch['NIK'] : (anggotaUnit[0] ? anggotaUnit[0]['NIK'] : k['Nomor_KK']);
+      const rawNoKK = k['Nomor_KK'] || '';
 
       return {
         blok: k['Blok'] || '',
         noRumah: noRumahPad,
-        nomorKK: k['Nomor_KK'] || '',
+        nomorKK: rawNoKK,
+        nomorKKTampil: bolehLihatKKUtuh ? rawNoKK : sensorNomorIdentitas_(rawNoKK),
         nikAkun: nikAkun,
         nama: k['Nama_Kepala_Keluarga'] || '',
         hunian: k['Status_Hunian'] || '',
@@ -39,7 +94,7 @@ function getDashboardData(authNik, authPin) {
         waktu: p['Timestamp'] || '',
         blok: p['Blok'] || '',
         noRumah: normalisasiNoRumah_(p['No_Rumah']),
-        nomorKK: p['Nomor_KK'] || '',
+        nomorKK: bolehLihatKKUtuh ? (p['Nomor_KK'] || '') : sensorNomorIdentitas_(p['Nomor_KK'] || ''),
         namaPengaju: p['Nama_Pengaju'] || '',
         ringkasan: p['Ringkasan_Perubahan'] || ''
       })).reverse();
@@ -71,6 +126,7 @@ function getDashboardData(authNik, authPin) {
     const masterLap = getMasterLaporanData();
     const ssLap = getLaporanSpreadsheet();
     const listLapRaw = bacaTabelByHeader(getOrCreateLaporanSheet(ssLap));
+    const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE').split(',').map(b => b.trim().toUpperCase()).filter(Boolean);
     let lapBaru = 0;
     const lapList = listLapRaw.map(r => {
       const st = r['Status_Laporan'] || 'Baru';
@@ -78,7 +134,6 @@ function getDashboardData(authNik, authPin) {
       const kat = r['Kategori'] || '';
       const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
       const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
-      const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE').split(',').map(b => b.trim().toUpperCase()).filter(Boolean);
       const canHandle = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
 
       return {
@@ -121,10 +176,7 @@ function getDashboardData(authNik, authPin) {
     let adminList = [];
     if (auth.isSuper) {
       adminList = bacaTabelByHeader(getOrCreateAdminSheet())
-        .filter(a => {
-          const namaRow = String(a['Nama_Pengurus'] || '').trim().toLowerCase();
-          return namaRow !== 'admin utama';
-        })
+        .filter(a => String(a['Nama_Pengurus'] || '').trim().toLowerCase() !== 'admin utama')
         .map(a => ({
           nik: a['NIK_Admin'] || '',
           noHp: a['No_HP'] || '',
@@ -140,13 +192,22 @@ function getDashboardData(authNik, authPin) {
       permissions: {
         isSuper: auth.isSuper,
         canIpl: auth.canIpl,
+        canBantuIpl: auth.canBantuIpl,
         canWarga: auth.canWarga,
+        canBantuWarga: auth.canBantuWarga,
         canDokumenWarga: auth.canDokumenWarga,
-        canInventaris: auth.canInventaris
+        canInventaris: auth.canInventaris,
+        canRekapBalita: auth.canRekapBalita,
+        canRekapLansia: auth.canRekapLansia
       },
       summary: {
         totalKK: listKK.length,
         totalJiwa: totalJiwa,
+        totalPria: totalPria,
+        totalWanita: totalWanita,
+        totalBalita: totalBalita,
+        totalLansia: totalLansia,
+        rekapAgama: rekapAgama,
         iplPending: iplPending,
         lapBaru: lapBaru,
         invPending: invPending
@@ -248,6 +309,22 @@ function exportDataRekap(authNik, authPin, filterObj) {
   if (!auth.valid) return { success: false, message: 'Akses ditolak! Verifikasi admin gagal.' };
 
   const jenis = filterObj.jenis;
+  if ((jenis === 'KAS_AKTUAL' || jenis === 'IPL' || jenis === 'SPLIT_IPL') && !auth.isSuper && !auth.canIpl) {
+    return { success: false, message: 'Akses ditolak! Hanya Bendahara / pengurus berakses IPL yang dapat mengunduh rekap keuangan IPL.' };
+  }
+  if (jenis === 'WARGA' && !auth.isSuper && !auth.canWarga && !auth.canDokumenWarga) {
+    return { success: false, message: 'Akses ditolak! Hanya Admin Kependudukan / Super Admin yang dapat mengunduh rekap data warga.' };
+  }
+  if (jenis === 'WARGA_BALITA' && !auth.canRekapBalita) {
+    return { success: false, message: 'Akses ditolak! Anda tidak memiliki hak akses untuk mengunduh rekap data Balita.' };
+  }
+  if (jenis === 'WARGA_LANSIA' && !auth.canRekapLansia) {
+    return { success: false, message: 'Akses ditolak! Anda tidak memiliki hak akses untuk mengunduh rekap data Lansia.' };
+  }
+  if (jenis === 'INVENTARIS' && !auth.isSuper && !auth.canInventaris) {
+    return { success: false, message: 'Akses ditolak! Hanya Pengurus Bidang Sarana / Super Admin yang dapat mengunduh rekap peminjaman inventaris.' };
+  }
+
   const fBlok = String(filterObj.blok || '').trim().toUpperCase();
   const fBulan = String(filterObj.bulan || '').trim();
   const fTahun = String(filterObj.tahun || '').trim();
@@ -333,6 +410,7 @@ function exportDataRekap(authNik, authPin, filterObj) {
       ]);
     });
     fileName = `Jurnal_Pos_IPL_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
+
   } else if (jenis === 'WARGA') {
     const ssWarga = getWargaSpreadsheet();
     const periodeDicari = (fBulan && fTahun) ? `${fBulan}/${fTahun}` : '';
@@ -367,7 +445,7 @@ function exportDataRekap(authNik, authPin, filterObj) {
         const noRumahPad = normalisasiNoRumah_(k['No_Rumah']);
         const angStr = listAng
           .filter(a => a['Nomor_KK_Utama'] === k['Nomor_KK'] && cocokRumah_(a['Blok'], a['No_Rumah'], k['Blok'], noRumahPad))
-          .map(a => `${a['Nama_Lengkap']} (${a['NIK']} • ${a['Hubungan']})`).join('; ');
+          .map(a => `${a['Nama_Lengkap']} (${a['NIK']} • ${a['Hubungan']}${a['Agama'] ? ' • ' + a['Agama'] : ''})`).join('; ');
         rowsOut.push([
           k['Timestamp'], k['Blok'], noRumahPad, k['Nomor_KK'], k['Nama_Kepala_Keluarga'],
           k['Status_Hunian'], k['Jumlah_Anggota'], k['No_HP'], k['Keterangan'], angStr,
@@ -376,12 +454,51 @@ function exportDataRekap(authNik, authPin, filterObj) {
       });
       fileName = `Rekap_Data_Warga_TERKINI_${fBlok || 'SemuaBlok'}.csv`;
     }
+  } else if (jenis === 'WARGA_BALITA' || jenis === 'WARGA_LANSIA') {
+    const isBalita = (jenis === 'WARGA_BALITA');
+    const bolehLihatNikUtuh = Boolean(auth.isSuper || auth.canWarga || auth.canDokumenWarga);
+    headers = ['Blok', 'No_Rumah', 'NIK', 'Nama_Lengkap', 'Jenis_Kelamin', 'Tempat_Lahir', 'Tanggal_Lahir', 'Usia_Saat_Ini', 'Agama', 'Hubungan', 'Nama_Kepala_Keluarga', 'No_HP_Keluarga'];
+    const ssWarga = getWargaSpreadsheet();
+    const listKK = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_KK));
+    const listAng = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_ANGGOTA));
+
+    listAng.forEach(a => {
+      if (fBlok && String(a['Blok']).toUpperCase() !== fBlok) return;
+      const umur = hitungUmurDetail_(a['Tanggal_Lahir']);
+      if (!umur) return;
+      if (isBalita && umur.tahun >= 5) return;
+      if (!isBalita && umur.tahun < 60) return;
+
+      const noRumahPad = normalisasiNoRumah_(a['No_Rumah']);
+      const kkMatch = listKK.find(k => k['Nomor_KK'] === a['Nomor_KK_Utama'] && cocokRumah_(k['Blok'], k['No_Rumah'], a['Blok'], noRumahPad));
+      const rawNik = a['NIK'] || '';
+
+      rowsOut.push([
+        a['Blok'], noRumahPad, bolehLihatNikUtuh ? rawNik : sensorNomorIdentitas_(rawNik),
+        a['Nama_Lengkap'], a['Jenis_Kelamin'], a['Tempat_Lahir'], a['Tanggal_Lahir'],
+        umur.label, a['Agama'] || '-', a['Hubungan'],
+        kkMatch ? kkMatch['Nama_Kepala_Keluarga'] : '-',
+        a['No_HP'] || (kkMatch ? kkMatch['No_HP'] : '-')
+      ]);
+    });
+    fileName = isBalita
+      ? `Rekap_Warga_Balita_${fBlok || 'SemuaBlok'}.csv`
+      : `Rekap_Warga_Lansia_${fBlok || 'SemuaBlok'}.csv`;
   } else if (jenis === 'LAPORAN') {
     headers = ['ID_Laporan', 'Waktu', 'Blok', 'No_Rumah', 'Pelapor', 'Kategori', 'Isi_Laporan', 'Status', 'Hasil_Tindak_Lanjut', 'Petugas', 'Link_Foto'];
+    const masterLap = getMasterLaporanData();
+    const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE').split(',').map(b => b.trim().toUpperCase()).filter(Boolean);
     const list = bacaTabelByHeader(getOrCreateLaporanSheet(getLaporanSpreadsheet()));
     list.forEach(r => {
       if (fBlok && String(r['Blok']).toUpperCase() !== fBlok) return;
       if (!matchPeriode('', r['Timestamp'])) return;
+
+      const kat = r['Kategori'] || '';
+      const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
+      const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
+      const bolehLihatKat = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
+      if (!bolehLihatKat) return;
+
       rowsOut.push([
         r['ID_Laporan'], r['Timestamp'], r['Blok'], normalisasiNoRumah_(r['No_Rumah']),
         r['Nama_Pelapor'], r['Kategori'], r['Isi_Laporan'], r['Status_Laporan'],
@@ -389,6 +506,20 @@ function exportDataRekap(authNik, authPin, filterObj) {
       ]);
     });
     fileName = `Rekap_Laporan_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
+  } else if (jenis === 'INVENTARIS') {
+    headers = ['ID_Peminjaman', 'Waktu_Pengajuan', 'Blok', 'No_Rumah', 'Nama_Peminjam', 'Nama_Barang', 'Jumlah_Pinjam', 'Tanggal_Mulai', 'Tanggal_Selesai', 'Keperluan', 'Status_Peminjaman', 'Catatan_Admin', 'Petugas_Verifikator'];
+    const list = bacaTabelByHeader(getOrCreatePinjamInvSheet(getLaporanSpreadsheet()));
+    list.forEach(r => {
+      if (fBlok && String(r['Blok']).toUpperCase() !== fBlok) return;
+      if (!matchPeriode('', r['Timestamp'])) return;
+      rowsOut.push([
+        r['ID_Peminjaman'], r['Timestamp'], r['Blok'], normalisasiNoRumah_(r['No_Rumah']),
+        r['Nama_Peminjam'], r['Nama_Barang'], r['Jumlah_Pinjam'] || '1',
+        r['Tanggal_Mulai'], r['Tanggal_Selesai'], r['Keperluan'],
+        r['Status_Peminjaman'], r['Catatan_Admin'] || '-', r['Petugas_Verifikator'] || '-'
+      ]);
+    });
+    fileName = `Rekap_Peminjaman_Inventaris_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
   }
 
   const escapeCsv = (val) => `"${String(val === null || val === undefined ? '' : val).replace(/"/g, '""')}"`;

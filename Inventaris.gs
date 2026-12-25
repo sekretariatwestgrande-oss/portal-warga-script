@@ -77,29 +77,70 @@ function getRiwayatPeminjamanWarga(identitasInput, pinInput) {
   return { success: true, list: list };
 }
 
-function verifikasiPeminjamanInventaris(authNik, authPin, idPinjam, statusBaru, catatanAdmin) {
-  const auth = verifikasiAdmin(authNik, authPin);
-  if (!auth.valid || !auth.canInventaris) {
-    return { success: false, message: 'Akses ditolak! Hanya Pengurus Bidang Sarana / Super Admin yang berwenang.' };
+function verifikasiPeminjamanInventaris(idAdm, pinAdm, idPinjam, statusBaru, catatan) {
+  try {
+    const adminCheck = verifikasiAdmin(idAdm, pinAdm);
+    if (!adminCheck.valid) {
+      return { success: false, message: 'Verifikasi akun pengurus gagal! Cek NIK/No. HP & PIN Anda.' };
+    }
+
+    const perms = adminCheck.permissions || {};
+    const roleLow = String(adminCheck.role || '').toLowerCase();
+    const bolehInv = Boolean(perms.isSuper || perms.canInventaris || roleLow.includes('super') || roleLow.includes('sarana') || roleLow.includes('inventaris'));
+    if (!bolehInv) {
+      return { success: false, message: 'Akses ditolak. Khusus Bidang Sarana / Inventaris atau Super Admin.' };
+    }
+
+    const sheetInv = getOrCreatePinjamInvSheet(getLaporanSpreadsheet());
+    const rows = bacaTabelByHeader(sheetInv);
+    const targetId = String(idPinjam || '').trim().toUpperCase();
+    const found = rows.find(r => String(r['ID_Peminjaman'] || '').trim().toUpperCase() === targetId);
+
+    if (!found) {
+      return { success: false, message: 'ID Peminjaman "' + targetId + '" tidak ditemukan.' };
+    }
+
+    const statusLama = String(found['Status_Peminjaman'] || '').trim();
+    const namaBarang = String(found['Nama_Barang'] || '').trim();
+    const jmlPinjam = Number(found['Jumlah_Pinjam']) || 1;
+    const ts = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+    const infoPetugas = `${adminCheck.nama} (${adminCheck.jabatan || adminCheck.role} • ${ts})`;
+    const rowIndex = found._rowNum || found._rowNumber;
+
+    simpanBarisByHeader(sheetInv, rowIndex, {
+      Status_Peminjaman: statusBaru,
+      Catatan_Admin: catatan || '-',
+      Petugas_Verifikator: infoPetugas
+    });
+
+    // Sinkronisasi stok otomatis di MasterInventaris (Spreadsheet Master)
+    const ssMaster = SpreadsheetApp.getActiveSpreadsheet();
+    const shMasterInv = ssMaster.getSheetByName('MasterInventaris');
+    if (shMasterInv && shMasterInv.getLastRow() >= 2 && namaBarang) {
+      const invRows = bacaTabelByHeader(shMasterInv);
+      const itemMaster = invRows.find(m => String(m['Nama_Barang'] || m['Barang'] || Object.values(m)[0] || '').trim().toLowerCase() === namaBarang.toLowerCase());
+      const masterRowIndex = itemMaster ? (itemMaster._rowNum || itemMaster._rowNumber) : null;
+      if (itemMaster && masterRowIndex) {
+        let stokLama = Number(itemMaster['Stok'] !== undefined ? itemMaster['Stok'] : itemMaster['Jumlah']) || 0;
+        let stokBaru = stokLama;
+        if (statusLama === 'Menunggu Persetujuan' && statusBaru === 'Disetujui / Dipinjam') {
+          stokBaru = Math.max(0, stokLama - jmlPinjam);
+        } else if (statusLama === 'Disetujui / Dipinjam' && statusBaru === 'Sudah Dikembalikan') {
+          stokBaru = stokLama + jmlPinjam;
+        }
+        if (stokBaru !== stokLama) {
+          if (itemMaster['Stok'] !== undefined) simpanBarisByHeader(shMasterInv, masterRowIndex, { Stok: stokBaru });
+          else if (itemMaster['Jumlah'] !== undefined) simpanBarisByHeader(shMasterInv, masterRowIndex, { Jumlah: stokBaru });
+        }
+      }
+    }
+
+    catatLogPerubahan(adminCheck.nik, adminCheck.nama, `Pengurus (${adminCheck.role})`, 'Verifikasi Pinjam Inventaris', targetId, `${statusBaru} • ${namaBarang} (${jmlPinjam} unit)`);
+    return {
+      success: true,
+      message: `Status peminjaman ${targetId} berhasil diperbarui menjadi "${statusBaru}"!`
+    };
+  } catch (error) {
+    return { success: false, message: 'Gagal memverifikasi peminjaman: ' + error.toString() };
   }
-
-  const sheetInv = getOrCreatePinjamInvSheet(getLaporanSpreadsheet());
-  const found = bacaTabelByHeader(sheetInv).find(r => r['ID_Peminjaman'] === String(idPinjam).trim());
-  if (!found) return { success: false, message: 'ID Peminjaman tidak ditemukan.' };
-
-  const statusLama = found['Status_Peminjaman'] || '';
-  if (statusLama === 'Sudah Dikembalikan' || statusLama === 'Ditolak') {
-    return { success: false, message: `Status peminjaman sudah terkunci ("${statusLama}").` };
-  }
-
-  const ts = Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
-  const petugasStr = `${auth.nama} (${auth.role} • ${ts})`;
-  simpanBarisByHeader(sheetInv, found._rowNum, {
-    Status_Peminjaman: statusBaru,
-    Catatan_Admin: catatanAdmin || '-',
-    Petugas_Verifikator: petugasStr
-  });
-
-  catatLogPerubahan(auth.nik, auth.nama, `Pengurus (${auth.role})`, 'Verifikasi Pinjam Inventaris', idPinjam, `Status: ${statusBaru} • ${catatanAdmin}`);
-  return { success: true, message: `Peminjaman ${idPinjam} berhasil diperbarui menjadi "${statusBaru}".` };
 }

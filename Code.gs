@@ -111,6 +111,12 @@ function isStatusOwnerOnly_(statusHunian) {
   return s.includes('pemilik rumah') || s === 'pemilik';
 }
 
+function sensorNomorIdentitas_(str) {
+  const clean = String(str || '').trim();
+  if (clean.length <= 8) return clean;
+  return clean.slice(0, 4) + '*'.repeat(clean.length - 8) + clean.slice(-4);
+}
+
 function bacaTabelByHeader(sheet) {
   if (!sheet || sheet.getLastRow() < 2) return [];
   const vals = sheet.getDataRange().getDisplayValues();
@@ -188,137 +194,15 @@ function catatLogIPL(nikPelaku, namaPelaku, tipePelaku, aksi, idTrx, detail) {
   } catch (e) {}
 }
 
-function getPortalInitConfig() {
-  const ss = getMasterSpreadsheet();
-  const sheet = ss.getSheetByName('KonfigurasiPortal');
-  const cfg = {
-    tabs: { form: true, ipl: true, lap: true, inv: true, pin: true, dash: true },
-    denda: { nominal: 0, batasBulan: 0, tipe: 'FIX' }
-  };
-  if (!sheet) return cfg;
-  bacaTabelByHeader(sheet).forEach(r => {
-    const p = String(r['Parameter'] || '').trim().toUpperCase();
-    const v = String(r['Nilai'] || '').trim();
-    if (p === 'TAB_WARGA') cfg.tabs.form = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_IPL') cfg.tabs.ipl = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_LAPORAN') cfg.tabs.lap = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_INVENTARIS') cfg.tabs.inv = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_PIN') cfg.tabs.pin = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_DASHBOARD') cfg.tabs.dash = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'DENDA_IPL_NOMINAL') cfg.denda.nominal = parseInt(v.replace(/\D/g, ''), 10) || 0;
-    if (p === 'DENDA_IPL_BATAS_BULAN') cfg.denda.batasBulan = parseInt(v.replace(/\D/g, ''), 10) || 0;
-    if (p === 'DENDA_IPL_TIPE') cfg.denda.tipe = v.toUpperCase() === 'PER_BULAN' ? 'PER_BULAN' : 'FIX';
-  });
-  return cfg;
-}
-
-function getMasterBlokData() {
-  const sheet = getMasterSpreadsheet().getSheetByName('MasterBlok');
-  if (!sheet) return [];
-  return bacaTabelByHeader(sheet).filter(r => r['Blok']).map(r => ({
-    blok: String(r['Blok']).trim().toUpperCase(),
-    min: parseInt(r['No_Min'] || '1', 10) || 1,
-    max: parseInt(r['No_Max'] || '50', 10) || 50
-  }));
-}
-
-function getMasterHunianData() {
-  const sheet = getMasterSpreadsheet().getSheetByName('MasterHunian');
-  if (!sheet) return [{ nama: 'Rumah Sendiri', isOwnerOnly: false }, { nama: 'Kontrak / Sewa', isOwnerOnly: false }];
-  return bacaTabelByHeader(sheet).filter(r => r['Status_Hunian']).map(r => ({
-    nama: r['Status_Hunian'],
-    isOwnerOnly: isStatusOwnerOnly_(r['Status_Hunian']) || String(r['Tipe_Form'] || '').toUpperCase() === 'PEMILIK'
-  }));
-}
-
-function getMasterLaporanData() {
-  const sheet = getMasterSpreadsheet().getSheetByName('MasterLaporan');
-  if (!sheet) return [];
-  return bacaTabelByHeader(sheet).filter(r => r['Jenis_Laporan']).map(r => ({
-    jenis: r['Jenis_Laporan'],
-    bidangPenanggungJawab: r['Bidang_Penanggung_Jawab'] || 'ALL'
-  }));
-}
-
-function getMasterInventarisData() {
-  const sheet = getMasterSpreadsheet().getSheetByName('MasterInventaris');
-  if (!sheet) return [];
-  return bacaTabelByHeader(sheet).filter(r => r['Nama_Barang']).map(r => ({
-    kode: r['Kode_Barang'] || '',
-    nama: r['Nama_Barang'],
-    stok: parseInt(r['Stok_Total'] || '1', 10) || 1,
-    ket: r['Keterangan'] || 'Tersedia'
-  }));
-}
-
-function getMasterPosIPLData() {
-  const sheet = getMasterSpreadsheet().getSheetByName('MasterPosIPL');
-  if (!sheet) return [{ namaPos: 'Iuran Pengelolaan Lingkungan', nominalDefault: 120000, periodeBerlaku: 'RUTIN', hunianScope: 'SEMUA' }];
-  return bacaTabelByHeader(sheet).filter(r => r['Nama_Pos']).map(r => ({
-    namaPos: r['Nama_Pos'],
-    nominalDefault: parseInt(String(r['Nominal_Default'] || '0').replace(/\D/g, ''), 10) || 0,
-    periodeBerlaku: String(r['Periode_Berlaku'] || 'RUTIN').trim().toUpperCase(),
-    hunianScope: String(r['Hunian_Scope'] || 'SEMUA').trim().toUpperCase()
-  }));
-}
-
-function parseKodeHakAkses_(kodeStr) {
-  const tokens = String(kodeStr || '')
-    .split(',')
-    .map(t => t.trim().toUpperCase())
-    .filter(Boolean);
-
-  const isSuper = tokens.includes('SUPER_ADMIN') || tokens.includes('SUPER');
-  const canIpl = isSuper || tokens.includes('IPL');
-  const canWarga = isSuper || tokens.includes('WARGA') || tokens.includes('KEPENDUDUKAN');
-  const canDokumenWarga = isSuper || canWarga || tokens.includes('DOKUMEN_WARGA');
-  const canInventaris = isSuper || tokens.includes('INVENTARIS') || tokens.includes('SARANA');
-
-  const bidangList = [];
-  if (isSuper || tokens.includes('LAP_ALL') || tokens.includes('ALL')) {
-    bidangList.push('ALL');
-  }
-  tokens.forEach(tok => {
-    if (tok.startsWith('LAP_') && tok !== 'LAP_ALL') {
-      bidangList.push(tok.slice(4));
-    }
-  });
-
-  return {
-    isSuper: isSuper,
-    canIpl: canIpl,
-    canWarga: canWarga,
-    canDokumenWarga: canDokumenWarga,
-    canInventaris: canInventaris,
-    bidangLaporan: bidangList.length > 0 ? bidangList.join(', ') : 'NONE'
-  };
-}
-
-function getMasterRoleAdminData() {
-  const sheet = getMasterSpreadsheet().getSheetByName('MasterRoleAdmin');
+function getOrCreateAdminSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_ADMIN);
   if (!sheet) {
-    return [
-      { namaRole: 'Super Admin', isSuper: true, canIpl: true, canWarga: true, canDokumenWarga: true, canInventaris: true, bidangLaporan: 'ALL' },
-      { namaRole: 'Bendahara', isSuper: false, canIpl: true, canWarga: false, canDokumenWarga: false, canInventaris: false, bidangLaporan: 'KEUANGAN' },
-      { namaRole: 'Kependudukan', isSuper: false, canIpl: false, canWarga: true, canDokumenWarga: true, canInventaris: false, bidangLaporan: 'KEPENDUDUKAN' },
-      { namaRole: 'Sarana', isSuper: false, canIpl: false, canWarga: false, canDokumenWarga: false, canInventaris: true, bidangLaporan: 'SARANA' }
-    ];
+    sheet = ss.insertSheet(SHEET_ADMIN);
+    sheet.appendRow(['NIK_Admin', 'No_HP', 'Nama_Pengurus', 'Jabatan', 'Role', 'PIN_Admin', 'Terakhir_Diubah']);
+    sheet.getRange(1, 1, 1, 7).setFontWeight('bold');
   }
-  return bacaTabelByHeader(sheet).filter(r => r['Nama_Role']).map(r => {
-    if (Object.prototype.hasOwnProperty.call(r, 'Kode_Hak_Akses')) {
-      const parsed = parseKodeHakAkses_(r['Kode_Hak_Akses']);
-      return Object.assign({ namaRole: r['Nama_Role'] }, parsed);
-    }
-    return {
-      namaRole: r['Nama_Role'],
-      isSuper: String(r['Super_Admin'] || '').toUpperCase() === 'YA',
-      canIpl: String(r['Akses_IPL'] || '').toUpperCase() === 'YA',
-      canWarga: String(r['Akses_Warga'] || '').toUpperCase() === 'YA',
-      canDokumenWarga: String(r['Akses_Dokumen_Warga'] || '').toUpperCase() === 'YA',
-      canInventaris: String(r['Akses_Inventaris'] || '').toUpperCase() === 'YA',
-      bidangLaporan: r['Bidang_Laporan'] || 'NONE'
-    };
-  });
+  return sheet;
 }
 
 function verifikasiAdmin(identitasInput, pinInput) {
@@ -337,11 +221,8 @@ function verifikasiAdmin(identitasInput, pinInput) {
   const roleNames = rawRoleStr.split(',').map(r => r.trim()).filter(Boolean);
   const masterRoles = getMasterRoleAdminData();
 
-  let isSuper = false;
-  let canIpl = false;
-  let canWarga = false;
-  let canDokumenWarga = false;
-  let canInventaris = false;
+  let isSuper = false, canIpl = false, canBantuIpl = false, canWarga = false, canBantuWarga = false;
+  let canDokumenWarga = false, canInventaris = false, canRekapBalita = false, canRekapLansia = false;
   const bidangSet = new Set();
 
   roleNames.forEach(rName => {
@@ -349,9 +230,13 @@ function verifikasiAdmin(identitasInput, pinInput) {
     if (cfg) {
       if (cfg.isSuper) isSuper = true;
       if (cfg.canIpl) canIpl = true;
+      if (cfg.canBantuIpl) canBantuIpl = true;
       if (cfg.canWarga) canWarga = true;
+      if (cfg.canBantuWarga) canBantuWarga = true;
       if (cfg.canDokumenWarga) canDokumenWarga = true;
       if (cfg.canInventaris) canInventaris = true;
+      if (cfg.canRekapBalita) canRekapBalita = true;
+      if (cfg.canRekapLansia) canRekapLansia = true;
       String(cfg.bidangLaporan || '')
         .split(',')
         .map(b => b.trim().toUpperCase())
@@ -361,7 +246,8 @@ function verifikasiAdmin(identitasInput, pinInput) {
   });
 
   if (isSuper) {
-    canIpl = true; canWarga = true; canDokumenWarga = true; canInventaris = true;
+    canIpl = true; canBantuIpl = true; canWarga = true; canBantuWarga = true;
+    canDokumenWarga = true; canInventaris = true; canRekapBalita = true; canRekapLansia = true;
     bidangSet.add('ALL');
   }
 
@@ -374,34 +260,15 @@ function verifikasiAdmin(identitasInput, pinInput) {
     role: roleNames.join(', '),
     isSuper: isSuper,
     canIpl: canIpl,
+    canBantuIpl: canBantuIpl,
     canWarga: canWarga,
+    canBantuWarga: canBantuWarga,
     canDokumenWarga: canDokumenWarga,
     canInventaris: canInventaris,
+    canRekapBalita: canRekapBalita,
+    canRekapLansia: canRekapLansia,
     bidangLaporan: bidangSet.size > 0 ? Array.from(bidangSet).join(', ') : 'NONE'
   };
-}
-
-function getWilayahIndonesia(tingkat, parentId) {
-  try {
-    let url = 'https://emsifa.com';
-    if (tingkat === 'kota' && parentId) url = 'https://emsifa.com' + parentId + '.json';
-    else if (tingkat === 'kecamatan' && parentId) url = 'https://emsifa.com' + parentId + '.json';
-    else if (tingkat === 'kelurahan' && parentId) url = 'https://emsifa.com' + parentId + '.json';
-    const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-    if (resp.getResponseCode() === 200) return JSON.parse(resp.getContentText());
-  } catch (e) {}
-  return [];
-}
-
-function getOrCreateAdminSheet() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_ADMIN);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_ADMIN);
-    sheet.appendRow(['NIK_Admin', 'No_HP', 'Nama_Pengurus', 'Jabatan', 'Role', 'PIN_Admin', 'Terakhir_Diubah']);
-    sheet.getRange(1, 1, 1, 7).setFontWeight('bold');
-  }
-  return sheet;
 }
 
 function loginPortalUtama(identitasInput, pinInput) {
@@ -442,9 +309,7 @@ function loginPortalUtama(identitasInput, pinInput) {
         const key = b + '-' + r + '-' + noKK;
         if (b && r && !mapRumah[key]) {
           mapRumah[key] = {
-            blok: b,
-            noRumah: r,
-            nomorKK: noKK,
+            blok: b, noRumah: r, nomorKK: noKK,
             hunian: kkObj['Status_Hunian'] || '',
             nama: kkObj['Nama_Kepala_Keluarga'] || namaUtama,
             statusAjuan: 'Aktif'
@@ -453,9 +318,7 @@ function loginPortalUtama(identitasInput, pinInput) {
       };
 
       rowsKK.forEach(k => {
-        if (k['Nomor_KK'] === nikUtama || (pinRecord.noKK && k['Nomor_KK'] === pinRecord.noKK)) {
-          tambahKeMap(k);
-        }
+        if (k['Nomor_KK'] === nikUtama || (pinRecord.noKK && k['Nomor_KK'] === pinRecord.noKK)) tambahKeMap(k);
       });
 
       rowsAng.forEach(a => {
@@ -507,11 +370,8 @@ function loginPortalUtama(identitasInput, pinInput) {
       isAdmin: adminCheck.valid,
       adminData: adminCheck.valid ? adminCheck : null,
       wargaData: {
-        nik: nikUtama,
-        noHp: noHpUtama,
-        nama: namaUtama,
-        tipeWarga: tipeWarga,
-        daftarRumah: daftarRumah
+        nik: nikUtama, noHp: noHpUtama, nama: namaUtama,
+        tipeWarga: tipeWarga, daftarRumah: daftarRumah
       }
     };
   } catch (err) {

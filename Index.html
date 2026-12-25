@@ -1,216 +1,238 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Warga - Paguyuban Patra Grande</title>
   <style>
-    body { font-family: Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 15px; color: #333; }
-    .container { max-width: 900px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    .header { text-align: center; border-bottom: 2px solid #198754; padding-bottom: 12px; margin-bottom: 16px; }
-    .header img { max-height: 75px; max-width: 100%; margin-bottom: 8px; object-fit: contain; }
-    .header h2 { margin: 0; color: #198754; font-size: 20px; }
-    .header p { margin: 4px 0 0; color: #666; font-size: 13px; }
-    .nav-tabs { display: flex; gap: 6px; margin-bottom: 16px; border-bottom: 1px solid #ddd; padding-bottom: 8px; flex-wrap: wrap; }
-    .nav-btn { flex: 1; min-width: 120px; padding: 9px; border: 1px solid #ccc; background: #f8f9fa; cursor: pointer; font-weight: bold; border-radius: 6px; font-size: 13px; }
-    .nav-btn.active { background: #198754; color: #fff; border-color: #198754; }
-    .sec-title { background: #e8f5e9; color: #146c43; padding: 8px 12px; font-weight: bold; border-radius: 6px; margin: 18px 0 12px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-    .col { flex: 1; min-width: 150px; }
-    label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 4px; color: #444; }
-    input, select, textarea { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 13px; }
-    input:read-only, select:disabled { background: #e9ecef; color: #495057; }
-    .auth-box { background: #f8f9fa; border: 1px solid #dee2e6; padding: 12px; border-radius: 8px; margin-bottom: 14px; }
-    .member-card { border: 1px solid #ddd; background: #fafafa; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
-    .member-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 6px; margin-bottom: 10px; font-weight: bold; color: #198754; font-size: 13px; }
-    .btn { padding: 8px 12px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; }
-    .btn-green { background: #198754; color: #fff; width: 100%; padding: 11px; font-size: 15px; margin-top: 10px; }
-    .btn-blue { background: #0d6efd; color: #fff; }
-    .btn-amber { background: #ffc107; color: #000; }
-    .btn-red { background: #dc3545; color: #fff; }
-    .btn-sm { padding: 5px 9px; font-size: 12px; width: auto; margin-top: 0; }
-    .alert { padding: 12px; border-radius: 6px; margin-bottom: 15px; font-size: 14px; white-space: pre-line; }
-    .alert-ok { background: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
-    .alert-err { background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: #f0f2f5; margin: 0; padding: 14px; color: #212529; }
+    .container { max-width: 960px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .header-wrap { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0d6efd; padding-bottom: 12px; margin-bottom: 16px; }
+    .header-logo { width: 54px; height: 54px; object-fit: contain; border-radius: 6px; flex-shrink: 0; }
+    h2 { margin: 0; color: #0d6efd; font-size: 20px; }
+    .subtitle { margin: 3px 0 0; font-size: 12.5px; color: #6c757d; }
     .hidden { display: none !important; }
-    .hint { font-size: 11px; color: #666; }
-    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 16px; }
+    .alert { padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 13px; white-space: pre-line; }
+    .alert-success { background: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
+    .alert-error { background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+    .auth-box { background: #f8f9fa; border: 1px solid #dee2e6; padding: 14px; border-radius: 8px; margin-bottom: 14px; }
+    .export-box { background: #e7f1ff; border: 1px solid #b6d4fe; padding: 12px; border-radius: 8px; margin-bottom: 14px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 2px solid #dee2e6; padding-bottom: 8px; }
+    .tab-btn { background: #e9ecef; color: #212529; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .tab-btn.active { background: #0d6efd; color: #fff; }
+    .sec-title { font-size: 14px; font-weight: bold; color: #0d6efd; margin: 16px 0 10px; padding-bottom: 4px; border-bottom: 1px solid #dee2e6; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .col { flex: 1; min-width: 190px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #495057; }
+    .hint { font-size: 11.5px; color: #6c757d; }
+    input[type="text"], input[type="tel"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid #ced4da; border-radius: 6px; font-size: 13px; background: #fff;
+    }
+    input:disabled, select:disabled, textarea:disabled { background: #e9ecef; color: #6c757d; }
+    .btn { border: none; padding: 9px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .btn-sm { padding: 5px 9px; font-size: 11.5px; }
+    .btn-blue { background: #0d6efd; color: #fff; }
+    .btn-green { background: #198754; color: #fff; }
+    .btn-amber { background: #ffc107; color: #212529; }
+    .btn-red { background: #dc3545; color: #fff; }
+    .member-card { background: #f8f9fa; border: 1px solid #dee2e6; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+    .member-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed #ced4da; flex-wrap: wrap; gap: 6px; }
+    .anggota-label { font-weight: bold; font-size: 13px; color: #0d6efd; }
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
     .stat-box { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 10px; text-align: center; }
-    .stat-box h3 { margin: 0; font-size: 20px; color: #198754; }
-    .stat-box p { margin: 4px 0 0; font-size: 11px; color: #555; font-weight: bold; }
-    .filter-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .stat-box h3 { margin: 0; font-size: 20px; color: #0d6efd; }
+    .stat-box p { margin: 4px 0 0; font-size: 11.5px; color: #6c757d; font-weight: 600; }
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     .filter-bar input { flex: 2; min-width: 180px; }
     .filter-bar select { flex: 1; min-width: 140px; }
-    .export-box { background: #e7f1ff; border: 1px solid #b6d4fe; padding: 10px; border-radius: 8px; margin-bottom: 16px; }
-    .table-wrap { overflow-x: auto; margin-bottom: 18px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border: 1px solid #ddd; padding: 7px; text-align: left; }
-    th { background: #198754; color: #fff; }
-    .badge { padding: 3px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-block; }
+    .table-wrap { overflow-x: auto; border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #dee2e6; text-align: left; vertical-align: top; }
+    th { background: #f8f9fa; font-weight: 700; color: #495057; white-space: nowrap; }
+    .badge { display: inline-block; padding: 3px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }
     .bg-ok { background: #d1e7dd; color: #0f5132; }
     .bg-wait { background: #fff3cd; color: #664d03; }
     .bg-no { background: #f8d7da; color: #842029; }
-    .modal-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; z-index: 9999; padding: 15px; box-sizing: border-box; }
-    .modal-box { background: #fff; max-width: 480px; width: 100%; border-radius: 10px; box-shadow: 0 5px 20px rgba(0,0,0,0.2); overflow: hidden; }
-    .modal-head { background: #198754; color: #fff; padding: 12px 16px; font-weight: bold; font-size: 15px; }
-    .modal-body { padding: 16px; font-size: 13px; line-height: 1.5; max-height: 75vh; overflow-y: auto; }
-    .modal-foot { padding: 10px 16px; background: #f8f9fa; text-align: right; border-top: 1px solid #eee; }
-    .gate-card { max-width: 440px; margin: 20px auto; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 10px; padding: 20px; }
-    .session-bar { display: flex; justify-content: space-between; align-items: center; background: #e8f5e9; border: 1px solid #badbcc; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 14px; }
+    .modal-box { background: #fff; padding: 18px; border-radius: 10px; max-width: 440px; width: 100%; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
   </style>
 </head>
-
 <body>
-<div class="container">
-  <div class="header">
-    <img id="logoImg" src="<?= getLogoBase64(); ?>" alt="Logo Paguyuban Patra Grande">
-    <h2>PAGUYUBAN PATRA GRANDE</h2>
-    <p>Sistem Informasi Warga</p>
-  </div>
-
-  <div id="alertBox" class="alert hidden"></div>
-
-  <!-- GERBANG LOGIN UTAMA -->
-  <div id="gateLoginView">
-    <div class="gate-card">
-      <div style="text-align:center; margin-bottom:14px;">
-        <h3 style="margin:0 0 4px; color:#198754; font-size:17px;">Masuk ke Portal Paguyuban</h3>
-        <small style="color:#666;">Gunakan NIK (16 Digit) atau Nomor HP terdaftar beserta 6 Digit PIN</small>
+  <div class="container">
+    <div class="header-wrap">
+      <img id="headerLogoImg" class="header-logo hidden" alt="" onload="this.classList.remove('hidden')" onerror="this.classList.add('hidden')">
+      <div>
+        <h2>Portal Layanan Paguyuban Patra Grande</h2>
+        <p class="subtitle">Sistem Terpadu Kependudukan, Iuran (IPL), Laporan &amp; Inventaris Warga</p>
       </div>
-      <form id="gateLoginForm" onsubmit="prosesLoginGerbang(event)">
-        <div style="margin-bottom:12px;">
-          <label>NIK (16 Digit) atau No. HP (08...) *</label>
-          <input type="text" inputmode="numeric" id="gateIdentitas" maxlength="16" placeholder="Masukkan 16 digit NIK atau No. HP" required>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <!-- GERBANG LOGIN TUNGGAL -->
+    <div id="loginGateWrapper" class="auth-box" style="max-width:440px; margin:0 auto 14px auto;">
+      <div style="margin-bottom:10px;">
+        <label>NIK (16 Digit) atau Nomor HP (08...) *</label>
+        <input type="text" inputmode="numeric" id="gateIdentitasInput" maxlength="16" placeholder="Masukkan 16 digit NIK atau No. HP">
+      </div>
+      <div style="margin-bottom:12px;">
+        <label>PIN Keamanan (6 Digit Angka) *</label>
+        <input type="password" inputmode="numeric" id="gatePinInput" maxlength="6" placeholder="Masukkan 6 digit PIN">
+      </div>
+      <button type="button" class="btn btn-blue" style="width:100%;" id="btnGateLogin" onclick="prosesLoginGerbang()">Masuk ke Portal</button>
+
+      <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px dashed #ced4da;">
+        <button type="button" class="btn btn-sm" style="background:#e7f1ff; color:#084298; border:1px solid #b6d4fe;" id="btnSubGateBaru" onclick="toggleGateSubPanel('baru')">📝 Daftar Warga Baru</button>
+        <button type="button" class="btn btn-sm" style="background:#d1e7dd; color:#0f5132; border:1px solid #badbcc;" id="btnSubGateAktivasi" onclick="toggleGateSubPanel('aktivasi')">✨ Aktivasi Anggota Keluarga</button>
+        <button type="button" class="btn btn-sm" style="background:#fff3cd; color:#664d03; border:1px solid #ffecb5;" id="btnSubGateLupaPin" onclick="toggleGateSubPanel('lupapin')">🔑 Lupa PIN?</button>
+      </div>
+
+      <div id="gatePanelBaru" class="hidden" style="background:#fff; border:1px solid #b6d4fe; border-radius:8px; padding:12px; margin-top:12px;">
+        <label style="color:#084298; margin-bottom:6px;">Pendataan Awal Kepala Keluarga / Pemilik Rumah Baru</label>
+        <div style="margin-bottom:8px;">
+          <input type="text" inputmode="numeric" id="gateNikBaruInput" maxlength="16" placeholder="Masukkan 16 digit NIK Pendaftar Baru">
         </div>
-        <div style="margin-bottom:12px;">
-          <label>PIN Keamanan (6 Digit) *</label>
-          <input type="password" inputmode="numeric" id="gatePin" maxlength="6" minlength="6" pattern="\d{6}" placeholder="6 digit angka" required>
+        <button type="button" class="btn btn-green" style="width:100%;" onclick="masukSebagaiWargaBaru()">Lanjut Isi Formulir Warga Baru</button>
+      </div>
+
+      <div id="gatePanelAktivasi" class="hidden" style="background:#fff; border:1px solid #badbcc; border-radius:8px; padding:12px; margin-top:12px;">
+        <p style="font-size:12px; color:#495057; margin-top:0;">
+          Khusus anggota keluarga atau penghuni kos yang NIK-nya sudah didaftarkan oleh Kepala Keluarga / Pemilik Rumah:
+        </p>
+        <div style="margin-bottom:8px;">
+          <label>NIK Pribadi Anda (16 Digit) *</label>
+          <input type="text" inputmode="numeric" id="aktNikAnggota" maxlength="16" placeholder="16 digit NIK Anda">
         </div>
-        <button type="submit" class="btn btn-green" id="btnGateLogin" style="margin-top:4px;">Masuk ke Portal</button>
-      </form>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:12px; border-top:1px solid #dee2e6; flex-wrap:wrap; gap:6px;">
-        <button type="button" class="btn btn-blue btn-sm" onclick="bukaModeDaftarBaruDariGerbang()">+ Daftar Warga Baru</button>
-        <button type="button" class="btn btn-amber btn-sm" onclick="bukaModalAktivasiAnggota()">Aktivasi PIN Anggota / Kos</button>
-        <button type="button" class="btn btn-sm" style="background:transparent; color:#dc3545; text-decoration:underline; padding:4px 0;" onclick="tampilkanBantuanLupaPin()">Lupa PIN?</button>
+        <div style="margin-bottom:8px;">
+          <label>Nomor KK / KTP Penanggung Jawab Rumah (16 Digit) *</label>
+          <input type="text" inputmode="numeric" id="aktNoKKUtama" maxlength="16" placeholder="16 digit Nomor KK Utama">
+        </div>
+        <div style="margin-bottom:8px;">
+          <label>Nomor HP Pribadi (08...) *</label>
+          <input type="tel" inputmode="numeric" id="aktNoHp" maxlength="13" placeholder="08xxxxxxxxxx">
+        </div>
+        <div style="margin-bottom:8px;">
+          <label>Buat PIN Baru (6 Digit Angka) *</label>
+          <input type="password" inputmode="numeric" id="aktPinBaru" maxlength="6" placeholder="6 digit angka">
+        </div>
+        <div style="margin-bottom:10px;">
+          <label>Ulangi PIN Baru *</label>
+          <input type="password" inputmode="numeric" id="aktPinConfirm" maxlength="6" placeholder="Ulangi 6 digit PIN">
+        </div>
+        <button type="button" class="btn btn-green" style="width:100%;" id="btnProsesAktivasi" onclick="prosesAktivasiAnggota()">Aktifkan Akun &amp; Buat PIN</button>
+      </div>
+
+      <div id="gatePanelLupaPin" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; color:#664d03; border-radius:8px; padding:12px; margin-top:12px; font-size:12px;">
+        <strong>Bantuan Lupa PIN Keamanan:</strong>
+        <ul style="margin:6px 0 0 16px; padding:0;">
+          <li style="margin-bottom:4px;">Jika Anda <strong>Kepala Keluarga / Pemilik Rumah / Pengurus</strong>, hubungi <strong>Admin Kependudukan / Pengurus Paguyuban</strong> (sebutkan Blok, No. Rumah, dan 16 digit NIK) untuk reset PIN baru.</li>
+          <li>Jika Anda <strong>Anggota Keluarga / Penghuni Kos</strong> yang baru didaftarkan, klik <strong>"✨ Aktivasi Anggota Keluarga"</strong> di atas.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- AREA UTAMA PORTAL SETELAH LOGIN -->
+    <div id="portalMainWrapper" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; background:#e7f1ff; border:1px solid #b6d4fe; padding:8px 12px; border-radius:8px; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:13px; font-weight:bold; color:#084298;" id="sessionUserLabel"></span>
+        <button type="button" class="btn btn-red btn-sm" onclick="logoutPortalUtama()">Keluar / Ganti Akun</button>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" id="tabFormBtn" onclick="switchTab('form')">Data Warga / KK</button>
+        <button type="button" class="tab-btn" id="tabIplBtn" onclick="switchTab('ipl')">Bayar IPL</button>
+        <button type="button" class="tab-btn" id="tabLapBtn" onclick="switchTab('lap')">Laporan Warga</button>
+        <button type="button" class="tab-btn" id="tabInvBtn" onclick="switchTab('inv')">Pinjam Inventaris</button>
+        <button type="button" class="tab-btn" id="tabPinBtn" onclick="switchTab('pin')">Ubah PIN</button>
+        <button type="button" class="tab-btn hidden" id="tabDashBtn" onclick="switchTab('dash')">Dashboard Pengurus</button>
+      </div>
+
+      <?!= include('TabWarga'); ?>
+      <?!= include('TabIPL'); ?>
+      <?!= include('TabLayanan'); ?>
+      <?!= include('TabDashboard'); ?>
+    </div>
+  </div>
+
+  <!-- MODAL KONFIRMASI & INPUT GLOBAL -->
+  <div id="modalConfirmBackdrop" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h4 id="modalConfirmTitle" style="margin-top:0;">Konfirmasi</h4>
+      <p id="modalConfirmMsg" style="font-size:13px; color:#495057; white-space:pre-line;"></p>
+      <div id="modalInputWrap" class="hidden" style="margin-bottom:12px;">
+        <input type="text" id="modalInputField" placeholder="">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn btn-sm" id="modalConfirmCancelBtn" style="background:#e9ecef; color:#212529;" onclick="tutupModalKonfirmasi(false)">Batal</button>
+        <button type="button" class="btn btn-blue btn-sm" id="modalConfirmOkBtn" onclick="tutupModalKonfirmasi(true)">Ya, Lanjutkan</button>
       </div>
     </div>
   </div>
 
-  <!-- AREA PORTAL UTAMA -->
-  <div id="mainPortalView" class="hidden">
-    <div class="session-bar">
-      <div style="font-size:13px; color:#0f5132;">
-        <strong id="sessionUserLabel">Warga / Pengurus</strong>
-        <span id="sessionRumahBadge" class="badge bg-ok hidden" style="margin-left:6px;"></span>
-      </div>
-      <button type="button" class="btn btn-red btn-sm" onclick="keluarPortalUtama()">Keluar / Logout</button>
-    </div>
+  <!-- MODAL VERIFIKASI & SPLIT POS IPL -->
+  <div id="modalSplitIplBackdrop" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:560px;">
+      <h4 id="splitIplTitle" style="margin-top:0; color:#0d6efd;">Verifikasi &amp; Split Pos IPL</h4>
+      <p id="splitIplInfoWarga" style="font-size:12.5px; color:#495057; background:#f8f9fa; padding:8px; border-radius:6px;"></p>
 
-    <div class="nav-tabs" id="mainNavTabs">
-      <button type="button" class="nav-btn active" id="tabFormBtn" onclick="switchTab('form')">Data Warga / KK</button>
-      <button type="button" class="nav-btn" id="tabIplBtn" onclick="switchTab('ipl')">Bayar IPL</button>
-      <button type="button" class="nav-btn" id="tabLapBtn" onclick="switchTab('lap')">Lapor Warga</button>
-      <button type="button" class="nav-btn" id="tabInvBtn" onclick="switchTab('inv')">Pinjam Inventaris</button>
-      <button type="button" class="nav-btn" id="tabPinBtn" onclick="switchTab('pin')">Ubah PIN</button>
-      <button type="button" class="nav-btn" id="tabDashBtn" onclick="switchTab('dash')">Dashboard Pengurus</button>
-    </div>
+      <div style="font-size:12.5px; margin-bottom:10px;">
+        <strong>Saldo Rumah Sebelumnya:</strong> <span id="splitIplSaldoLamaText">Rp 0</span>
+      </div>
 
-    <?!= include('TabWarga'); ?>
-    <?!= include('TabIPL'); ?>
-    <?!= include('TabLayanan'); ?>
-    <?!= include('TabDashboard'); ?>
-  </div>
-</div>
-
-<!-- MODAL UMUM -->
-<div id="customModal" class="modal-bg hidden">
-  <div class="modal-box">
-    <div class="modal-head" id="customModalTitle">PAGUYUBAN PATRA GRANDE</div>
-    <div class="modal-body">
-      <div id="customModalMsg" style="white-space:pre-line;"></div>
-      <div id="customModalInputWrap" class="hidden" style="margin-top:12px;">
-        <input type="text" id="customModalInput" style="width:100%;" placeholder="Ketik di sini...">
-      </div>
-      <div id="customModalDownload" style="margin-top:12px;"></div>
-    </div>
-    <div class="modal-foot" id="customModalFoot" style="display:flex; justify-content:flex-end; gap:8px;">
-      <button type="button" class="btn btn-blue btn-sm" onclick="tutupModal()">Tutup</button>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL AKTIVASI PIN MANDIRI UNTUK ANGGOTA KELUARGA / KOS TERDAFTAR -->
-<div id="modalAktivasiAnggota" class="modal-bg hidden">
-  <div class="modal-box" style="max-width:460px;">
-    <div class="modal-head">AKTIVASI AKUN &amp; PIN ANGGOTA / KOS TERDAFTAR</div>
-    <div class="modal-body">
-      <div style="font-size:12px; color:#555; margin-bottom:12px;">
-        Gunakan fitur ini jika NIK Anda <strong>sudah didaftarkan</strong> oleh Kepala Keluarga / Pemilik Rumah dan Anda ingin membuat PIN login pribadi.
-      </div>
-      <div style="margin-bottom:10px;">
-        <label>NIK Anda (16 Digit Angka) *</label>
-        <input type="text" inputmode="numeric" id="aktNikAnggota" maxlength="16" placeholder="16 digit NIK Anda">
-      </div>
-      <div style="margin-bottom:10px;">
-        <label>Nomor KK / KTP Penanggung Jawab Rumah (16 Digit) *</label>
-        <input type="text" inputmode="numeric" id="aktNoKK" maxlength="16" placeholder="16 digit Nomor KK / KTP Pemilik">
-      </div>
-      <div style="margin-bottom:10px;">
-        <label>Nomor HP / WhatsApp Pribadi Anda (10–13 Angka) *</label>
-        <input type="tel" inputmode="numeric" id="aktNoHp" maxlength="13" placeholder="08xxxxxxxxxx">
-      </div>
-      <div style="margin-bottom:4px;">
-        <label>Buat PIN Login Baru (6 Digit Angka) *</label>
-        <input type="password" inputmode="numeric" id="aktPinBaru" maxlength="6" placeholder="6 digit angka rahasia">
-      </div>
-    </div>
-    <div class="modal-foot" style="display:flex; justify-content:flex-end; gap:8px;">
-      <button type="button" class="btn btn-sm" style="background:#6c757d; color:#fff;" onclick="tutupModalAktivasiAnggota()">Batal</button>
-      <button type="button" class="btn btn-green btn-sm" id="btnProsesAktivasi" onclick="prosesAktivasiPinAnggota()">Aktifkan Akun &amp; PIN</button>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL VERIFIKASI & SPLIT POS IPL (BENDAHARA) -->
-<div id="modalSplitIpl" class="modal-bg hidden">
-  <div class="modal-box" style="max-width:540px;">
-    <div class="modal-head">VERIFIKASI &amp; SPLIT POS PEMBAYARAN IPL</div>
-    <div class="modal-body">
-      <div id="splitIplHeaderInfo" style="background:#e8f5e9; border:1px solid #badbcc; padding:10px; border-radius:6px; margin-bottom:10px; font-size:12px; white-space:pre-line;"></div>
-      <div id="splitIplSaldoBanner" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; color:#664d03; padding:8px 10px; border-radius:6px; margin-bottom:10px; font-size:12px;"></div>
-
-      <div class="row" style="margin-bottom:10px;">
+      <div class="row" style="align-items:flex-end;">
         <div class="col">
-          <label>Periode Awal IPL (MM/YYYY) *</label>
-          <input type="text" id="splitIplPeriode" maxlength="7" placeholder="MM/YYYY">
+          <label>Koreksi Bulan Awal</label>
+          <select id="splitIplBulanAwal">
+            <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
+            <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
+            <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
+            <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+          </select>
         </div>
-        <div class="col" style="display:flex; align-items:flex-end;">
-          <button type="button" class="btn btn-blue btn-sm" style="width:100%;" onclick="muatUlangHitungSplitIpl()">Hitung Ulang Pos &amp; Denda</button>
+        <div class="col">
+          <label>Tahun Awal</label>
+          <select id="splitIplTahunAwal"></select>
+        </div>
+        <div class="col">
+          <button type="button" class="btn btn-blue btn-sm" style="width:100%;" onclick="muatUlangSplitDenganPeriodeBaru()">Hitung Ulang Pos</button>
         </div>
       </div>
 
-      <label style="color:#146c43; margin-bottom:6px;">Rincian Alokasi Pos IPL (Sesuai MasterPosIPL):</label>
-      <div id="splitIplPosContainer" style="border:1px solid #dee2e6; border-radius:6px; padding:10px; background:#f8f9fa; margin-bottom:10px;"></div>
+      <label style="margin-bottom:6px;">Alokasi Rincian Pos Anggaran:</label>
+      <div id="splitIplPosList" style="max-height:200px; overflow-y:auto; margin-bottom:10px;"></div>
 
-      <div style="border:1px solid #f5c2c7; border-radius:6px; padding:10px; background:#fff5f5; margin-bottom:10px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-          <label style="color:#842029; margin-bottom:0;">Denda Keterlambatan (Rp)</label>
-          <button type="button" class="btn btn-amber btn-sm" onclick="putihkanDendaSplitIpl()">Putihkan Denda (= Rp 0)</button>
+      <div style="background:#fff3cd; border:1px solid #ffecb5; padding:8px 10px; border-radius:6px; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div>
+            <strong style="font-size:12.5px;">Denda Keterlambatan</strong>
+            <div id="splitIplDendaInfo" style="font-size:11.5px; color:#664d03;"></div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="text" inputmode="numeric" id="splitIplDendaNominal" style="width:110px; text-align:right; font-weight:bold;" value="0">
+            <label style="margin:0; font-size:12px; display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+              <input type="checkbox" id="splitIplPutihkanDenda" style="width:auto;"> Putihkan
+            </label>
+          </div>
         </div>
-        <input type="number" id="splitIplDendaInput" min="0" value="0" oninput="hitungRingkasanSplitIpl()">
-        <small id="splitIplDendaHint" class="hint" style="color:#842029;"></small>
       </div>
 
-      <div id="splitIplSummaryBox" style="background:#e7f1ff; border:1px solid #b6d4fe; padding:10px; border-radius:6px; font-size:12px; white-space:pre-line;"></div>
-    </div>
-    <div class="modal-foot" style="display:flex; justify-content:flex-end; gap:8px;">
-      <button type="button" class="btn btn-sm" style="background:#6c757d; color:#fff;" onclick="tutupModalSplitIpl()">Batal</button>
-      <button type="button" class="btn btn-green btn-sm" id="btnSimpanSplitIpl" onclick="simpanVerifikasiSplitIpl()">Simpan &amp; Verifikasi IPL</button>
+      <div style="background:#e7f1ff; border:1px solid #b6d4fe; padding:8px 10px; border-radius:6px; font-size:12.5px; margin-bottom:12px;">
+        <div>Total Dana Tersedia (Saldo Lama + Transfer): <strong id="splitIplDanaTersedia">Rp 0</strong></div>
+        <div>Total Alokasi Pos + Denda: <strong id="splitIplTotalAlokasi">Rp 0</strong></div>
+        <div>Status Saldo Akhir Rumah: <strong id="splitIplSaldoAkhir">Rp 0</strong></div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn btn-sm" style="background:#e9ecef; color:#212529;" onclick="tutupModalSplitIpl()">Batal</button>
+        <button type="button" class="btn btn-green btn-sm" id="btnSimpanSplitIpl" onclick="submitVerifikasiSplitIPL()">Simpan &amp; Verifikasi Lunas</button>
+      </div>
     </div>
   </div>
-</div>
 
-<?!= include('ScriptCore'); ?>
-<?!= include('ScriptWarga'); ?>
-<?!= include('ScriptLayanan'); ?>
-<?!= include('ScriptAdmin'); ?>
+  <?!= include('ScriptCore'); ?>
+  <?!= include('ScriptWarga'); ?>
+  <?!= include('ScriptLayanan'); ?>
+  <?!= include('ScriptAdmin'); ?>
 </body>
 </html>
