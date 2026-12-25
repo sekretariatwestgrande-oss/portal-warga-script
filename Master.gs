@@ -13,19 +13,26 @@ function getPortalInitConfig() {
       'Tukang / Konstruksi', 'Pekerja Lepas (Freelancer)', 'Lainnya'
     ]
   };
-  if (!sheet) return cfg;
-  bacaTabelByHeader(sheet).forEach(r => {
-    const p = String(r['Parameter'] || '').trim().toUpperCase();
-    const v = String(r['Nilai'] || '').trim();
-    if (p === 'TAB_WARGA') cfg.tabs.form = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_IPL') cfg.tabs.ipl = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_LAPORAN') cfg.tabs.lap = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_INVENTARIS') cfg.tabs.inv = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_PIN') cfg.tabs.pin = (v.toUpperCase() !== 'NONAKTIF');
-    if (p === 'TAB_DASHBOARD') cfg.tabs.dash = (v.toUpperCase() !== 'NONAKTIF');
+  if (!sheet || sheet.getLastRow() < 2) return cfg;
+
+  const rawVals = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rawVals.length; i++) {
+    const p = String(rawVals[i][0] || '').trim().toUpperCase();
+    const v = String(rawVals[i][1] || '').trim();
+    const vUpper = v.toUpperCase();
+    if (!p) continue;
+
+    const isNonaktif = (vUpper === 'NONAKTIF' || vUpper === 'NON AKTIF' || vUpper === 'TIDAK' || vUpper === 'FALSE' || vUpper === '0');
+
+    if (p === 'TAB_WARGA') cfg.tabs.form = !isNonaktif;
+    if (p === 'TAB_IPL') cfg.tabs.ipl = !isNonaktif;
+    if (p === 'TAB_LAPORAN') cfg.tabs.lap = !isNonaktif;
+    if (p === 'TAB_INVENTARIS') cfg.tabs.inv = !isNonaktif;
+    if (p === 'TAB_PIN') cfg.tabs.pin = !isNonaktif;
+    if (p === 'TAB_DASHBOARD') cfg.tabs.dash = !isNonaktif;
     if (p === 'DENDA_IPL_NOMINAL') cfg.denda.nominal = parseInt(v.replace(/\D/g, ''), 10) || 0;
     if (p === 'DENDA_IPL_BATAS_BULAN') cfg.denda.batasBulan = parseInt(v.replace(/\D/g, ''), 10) || 0;
-    if (p === 'DENDA_IPL_TIPE') cfg.denda.tipe = v.toUpperCase() === 'PER_BULAN' ? 'PER_BULAN' : 'FIX';
+    if (p === 'DENDA_IPL_TIPE') cfg.denda.tipe = vUpper === 'PER_BULAN' ? 'PER_BULAN' : 'FIX';
     if (p === 'DAFTAR_AGAMA' && v) {
       const arr = v.split(',').map(x => x.trim()).filter(Boolean);
       if (arr.length > 0) cfg.agamaList = arr;
@@ -34,7 +41,7 @@ function getPortalInitConfig() {
       const arr = v.split(',').map(x => x.trim()).filter(Boolean);
       if (arr.length > 0) cfg.pekerjaanList = arr;
     }
-  });
+  }
   return cfg;
 }
 

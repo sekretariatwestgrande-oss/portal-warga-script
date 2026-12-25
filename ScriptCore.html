@@ -90,6 +90,7 @@
         if (cfg.tabs) configTabPortal = cfg.tabs;
         if (Array.isArray(cfg.agamaList) && cfg.agamaList.length > 0) masterAgamaList = cfg.agamaList;
         if (Array.isArray(cfg.pekerjaanList) && cfg.pekerjaanList.length > 0) masterPekerjaanList = cfg.pekerjaanList;
+        if (sesiPortalAktif) aktifkanSesiPortalUI(false);
       }
     }).getPortalInitConfig();
 
