@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Portal Warga - Paguyuban Patra Grande</title>
+  <title>Portal Layanan Paguyuban Patra Grande</title>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body { background: #f0f2f5; margin: 0; padding: 14px; color: #212529; }
@@ -63,8 +63,8 @@
     <div class="header-wrap">
       <img id="headerLogoImg" class="header-logo hidden" alt="" onload="this.classList.remove('hidden')" onerror="this.classList.add('hidden')">
       <div>
-        <h2>Portal Layanan Paguyuban Patra Grande</h2>
-        <p class="subtitle">Sistem Terpadu Kependudukan, Iuran (IPL), Laporan &amp; Inventaris Warga</p>
+        <h2 id="portalMainTitle">Portal Layanan Paguyuban Patra Grande</h2>
+        <p class="subtitle" id="portalSubTitle">Sistem Terpadu Kependudukan Warga Patra Grande</p>
       </div>
     </div>
 
@@ -127,6 +127,7 @@
         <strong>Bantuan Lupa PIN Keamanan:</strong>
         <ul style="margin:6px 0 0 16px; padding:0;">
           <li style="margin-bottom:4px;">Jika Anda <strong>Kepala Keluarga / Pemilik Rumah / Pengurus</strong>, hubungi <strong>Admin Kependudukan / Pengurus Paguyuban</strong> (sebutkan Blok, No. Rumah, dan 16 digit NIK) untuk reset PIN baru.</li>
+
           <li>Jika Anda <strong>Anggota Keluarga / Penghuni Kos</strong> yang baru didaftarkan, klik <strong>"✨ Aktivasi Anggota Keluarga"</strong> di atas.</li>
         </ul>
       </div>
@@ -232,7 +233,9 @@
 
   <?!= include('ScriptCore'); ?>
   <?!= include('ScriptWarga'); ?>
+  <?!= include('ScriptWargaForm'); ?>
   <?!= include('ScriptLayanan'); ?>
   <?!= include('ScriptAdmin'); ?>
+  <?!= include('ScriptAdminSnapshot'); ?>
 </body>
 </html>
