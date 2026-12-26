@@ -3,16 +3,15 @@
   let currentIsOwnerOnly = false;
   let currentTipeWarga = 'UTAMA';
   let currentCanDirectSave = false;
+  let currentIsRestrictedMember = false;
   let activePendingUpdateId = '';
   let daftarRumahWargaLogin = new Array();
 
   function initWargaSession(isExistingWarga) {
     if (!sesiPortalAktif) return;
     const s = sesiPortalAktif;
-
     const bolehBantuWarga = Boolean(s.isAdmin && s.adminData && (s.adminData.isSuper || s.adminData.canBantuWarga));
     const isAdminNonWarga = Boolean(!isExistingWarga && bolehBantuWarga);
-
     if (isAdminNonWarga) {
       isModeBantuWargaAdmin = true;
       toggleHiddenSafe('adminWargaHelperPanel', false);
@@ -28,7 +27,6 @@
       toggleMode();
       return;
     }
-
     isModeBantuWargaAdmin = false;
     toggleHiddenSafe('adminWargaHelperPanel', !bolehBantuWarga);
     toggleHiddenSafe('adminWargaHelperControls', true);
@@ -39,7 +37,6 @@
     }
     const txtMode = document.getElementById('adminWargaModeText');
     if (txtMode) txtMode.innerHTML = '<strong>🏠 Mode Rumah Pribadi:</strong> Form di bawah menampilkan data keluarga &amp; rumah Anda sendiri.';
-
     const selJenis = document.getElementById('jenisPengajuan');
     if (selJenis) {
       selJenis.value = isExistingWarga ? 'update' : 'baru';
@@ -50,12 +47,10 @@
   function toggleModeBantuWargaAdmin() {
     const isExisting = Boolean(sesiPortalAktif && sesiPortalAktif.isWarga && (sesiPortalAktif.wargaData.daftarRumah || new Array()).length > 0);
     if (!isExisting) return;
-
     isModeBantuWargaAdmin = !isModeBantuWargaAdmin;
     toggleHiddenSafe('adminWargaHelperControls', !isModeBantuWargaAdmin);
     const btnToggle = document.getElementById('btnToggleBantuWarga');
     const txtMode = document.getElementById('adminWargaModeText');
-
     if (isModeBantuWargaAdmin) {
       if (btnToggle) btnToggle.textContent = '↩️ Kembali ke Rumah Pribadi';
       if (txtMode) txtMode.innerHTML = '<strong>🛠️ Mode Bantuan Pengurus:</strong> Pilih unit rumah warga di bawah untuk mengedit atau input warga baru.';
@@ -95,12 +90,11 @@
     const selJenis = document.getElementById('jenisPengajuan');
     const mode = selJenis ? selJenis.value : 'baru';
     const isUpdate = (mode === 'update');
-
     activePendingUpdateId = '';
+    currentIsRestrictedMember = false;
     toggleHiddenSafe('pendingUpdateNoticeBox', true);
     toggleHiddenSafe('btnCari', !isUpdate);
     toggleHiddenSafe('btnBatalUpdate', !isUpdate);
-
     const lblPin = document.getElementById('labelPin');
     const pinHelp = document.getElementById('pinHelp');
     if (lblPin) lblPin.textContent = isUpdate ? 'PIN Keamanan (6 Digit Angka) *' : 'Buat PIN Keamanan (6 Digit Angka) *';
@@ -109,19 +103,15 @@
         ? 'Data keluarga Anda ditarik otomatis setelah login.'
         : 'Buat 6 digit angka rahasia untuk mengunci & mengakses layanan portal.';
     }
-
     const inpFile = document.getElementById('fileKK');
     if (inpFile) inpFile.required = !isUpdate;
-
     const btnSub = document.getElementById('btnSubmit');
     if (btnSub) {
       btnSub.classList.remove('hidden');
       btnSub.disabled = false;
       btnSub.textContent = isUpdate ? 'Ajukan / Simpan Perubahan Data Warga' : 'Simpan Data Warga';
     }
-
-    document.querySelectorAll('#formContentArea input, #formContentArea select').forEach(el => { el.disabled = false; });
-
+    document.querySelectorAll('#formContentArea input, #formContentArea select, #formContentArea button').forEach(el => { el.disabled = false; });
     if (!isUpdate) {
       resetFormDataWarga();
       const inpKK = document.getElementById('nomorKK');
@@ -130,7 +120,6 @@
       if (inpKK) inpKK.readOnly = false;
       if (selBlok) selBlok.disabled = false;
       if (selRumah) selRumah.disabled = false;
-
       if (sesiPortalAktif && !isModeBantuWargaAdmin) {
         setValSafe('nikAkses', sesiPortalAktif.nik);
         const isExisting = Boolean(sesiPortalAktif.isWarga && (sesiPortalAktif.wargaData.daftarRumah || new Array()).length > 0);
@@ -142,7 +131,6 @@
           toggleHiddenSafe('wargaAuthBox', false);
         }
       }
-
       isiWilayahBertingkatOtomatis(
         document.getElementById('asalProvinsi'), document.getElementById('asalKabKota'),
         document.getElementById('asalKecamatan'), document.getElementById('asalKelurahan'), {}
@@ -201,10 +189,8 @@
     const nikInput = document.getElementById('nikAkses')?.value.trim() || sesiPortalAktif.nik;
     const pinInput = document.getElementById('pinAkses')?.value.trim() || sesiPortalAktif.pin;
     const nikAdminOverride = isModeBantuWargaAdmin ? sesiPortalAktif.nik : (document.getElementById('nikAdminOverride')?.value.trim() || '');
-
     const btn = document.getElementById('btnCari');
     if (btn) { btn.disabled = true; btn.textContent = 'Memuat Data...'; }
-
     google.script.run.withSuccessHandler(function(res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Buka & Tarik Data'; }
       if (!res || !res.found) {
@@ -216,14 +202,12 @@
         alert(res ? res.message : 'Data tidak ditemukan.');
         return;
       }
-
       currentTipeWarga = res.tipeWarga || 'UTAMA';
       currentCanDirectSave = Boolean(res.canDirectSave);
-
-      setValSafe('nomorKK', res.header.nomorKK);
+      currentIsRestrictedMember = Boolean(!isModeBantuWargaAdmin && res.isRestrictedMember);
+      setValSafe('nomorKK', currentIsRestrictedMember ? '****************' : res.header.nomorKK);
       const inpKK = document.getElementById('nomorKK');
       if (inpKK) inpKK.readOnly = true;
-
       setValSafe('blok', res.header.blok);
       updateDropdownRumah('blok', 'noRumah');
       setValSafe('noRumah', res.header.noRumah);
@@ -231,7 +215,6 @@
       const selRumah = document.getElementById('noRumah');
       if (selBlok) selBlok.disabled = true;
       if (selRumah) selRumah.disabled = true;
-
       setValSafe('nama', res.header.nama);
       setValSafe('hunian', res.header.hunian);
       setValSafe('hpPemilik', res.header.hp || '');
@@ -239,13 +222,11 @@
       setValSafe('asalAlamat', res.header.asalAlamat || '');
       setValSafe('asalRT', res.header.asalRT || '');
       setValSafe('asalRW', res.header.asalRW || '');
-
       isiWilayahBertingkatOtomatis(
         document.getElementById('asalProvinsi'), document.getElementById('asalKabKota'),
         document.getElementById('asalKecamatan'), document.getElementById('asalKelurahan'),
         res.header
       );
-
       const contAng = document.getElementById('anggotaContainer');
       if (contAng) contAng.innerHTML = '';
       if (res.anggota && res.anggota.length > 0) {
@@ -254,22 +235,21 @@
         tambahBarisAnggota();
       }
       onHunianChange();
-
       const btnSubmit = document.getElementById('btnSubmit');
       if (res.pendingUpdate) {
         activePendingUpdateId = res.pendingUpdate.idPengajuan;
         const detEl = document.getElementById('pendingUpdateNoticeDetail');
         if (detEl) detEl.textContent = `ID Pengajuan: ${res.pendingUpdate.idPengajuan} (${res.pendingUpdate.waktu})\n${res.pendingUpdate.ringkasan}`;
         toggleHiddenSafe('pendingUpdateNoticeBox', false);
-        document.querySelectorAll('#formContentArea input, #formContentArea select').forEach(el => { el.disabled = true; });
+        document.querySelectorAll('#formContentArea input, #formContentArea select, #formContentArea button').forEach(el => { el.disabled = true; });
         if (btnSubmit) btnSubmit.classList.add('hidden');
       } else {
         activePendingUpdateId = '';
         toggleHiddenSafe('pendingUpdateNoticeBox', true);
         if (btnSubmit) {
           btnSubmit.classList.remove('hidden');
-          if (!isModeBantuWargaAdmin && (currentTipeWarga === 'ANGGOTA' || currentTipeWarga === 'KOS')) {
-            document.querySelectorAll('#formContentArea input, #formContentArea select').forEach(el => { el.disabled = true; });
+          if (currentIsRestrictedMember) {
+            document.querySelectorAll('#formContentArea input, #formContentArea select, #formContentArea button').forEach(el => { el.disabled = true; });
             document.querySelectorAll('#anggotaContainer .member-card').forEach(card => {
               const nikCard = card.querySelector('.in-nik')?.value.trim();
               if (nikCard === sesiPortalAktif.nik) {
@@ -328,7 +308,6 @@
     const found = masterHunianList.find(h => h.nama === hunianVal);
     const isNonDomText = hLow.includes('tidak ditempati') || hLow.includes('kosong') || hLow.includes('disewakan') || hLow.includes('non-domisili') || hLow.includes('non domisili') || hLow.includes('tidak tinggal') || hLow.startsWith('pemilik rumah');
     currentIsOwnerOnly = found ? Boolean(found.isOwnerOnly || isNonDomText) : isNonDomText;
-
     const inpHpPemilik = document.getElementById('hpPemilik');
     const secAnggota = document.getElementById('sectionAnggotaWrapper');
     const lblKK = document.getElementById('lblNomorKK');
@@ -336,7 +315,6 @@
     const lblNama = document.getElementById('lblNamaUtama');
     const lblFile = document.getElementById('lblFileUtama');
     const reqAlamatIds = ['asalProvinsi', 'asalKabKota', 'asalKecamatan', 'asalKelurahan', 'asalAlamat', 'asalRT', 'asalRW'];
-
     if (currentIsOwnerOnly) {
       toggleHiddenSafe('wrapHpPemilik', false);
       if (inpHpPemilik) inpHpPemilik.required = true;
@@ -354,400 +332,14 @@
       toggleHiddenSafe('alamatAsalUtamaBox', false);
       reqAlamatIds.forEach(id => { const el = document.getElementById(id); if (el) el.required = true; });
       toggleHiddenSafe('sectionAnggotaWrapper', false);
-      if (secAnggota && !activePendingUpdateId) secAnggota.querySelectorAll('input, select, button').forEach(el => { el.disabled = false; });
+      if (secAnggota && !activePendingUpdateId && !currentIsRestrictedMember) {
+        secAnggota.querySelectorAll('input, select, button').forEach(el => { el.disabled = false; });
+      }
       if (lblKK) lblKK.textContent = 'Nomor Kartu Keluarga Utama (16 Digit Angka) *';
       if (inpKK) inpKK.placeholder = 'Wajib 16 digit Nomor KK';
       if (lblNama) lblNama.textContent = 'Nama Kepala Keluarga *';
       if (lblFile) lblFile.textContent = 'Foto / Scan Kartu Keluarga (JPG/PNG/PDF)';
       sinkronKKUtamaKeAnggota1();
     }
-  }
-
-  function jadikanPenanggungJawabUtama(cardTarget) {
-    const cont = document.getElementById('anggotaContainer');
-    const firstCard = cont.firstElementChild;
-    if (!cardTarget || cardTarget === firstCard) return;
-
-    const namaBaru = cardTarget.querySelector('.in-nama')?.value.trim() || 'Anggota ini';
-    const namaLama = firstCard ? (firstCard.querySelector('.in-nama')?.value.trim() || 'Penanggung Jawab lama') : 'Penanggung Jawab lama';
-
-    tampilkanKonfirmasi(
-      `Jadikan "${namaBaru}" sebagai Penanggung Jawab Utama rumah ini menggantikan "${namaLama}"?\n\n` +
-      `• "${namaBaru}" akan naik ke posisi Anggota #1 (Penanggung Jawab Utama).\n` +
-      `• "${namaLama}" akan turun ke posisi Anggota #2.\n` +
-      `• Perubahan hak akses baru berlaku setelah diverifikasi oleh Admin Kependudukan.`,
-      function() {
-        const kkUtama = document.getElementById('nomorKK').value.trim();
-        const inpKkTarget = cardTarget.querySelector('.in-kk-ang');
-        if (inpKkTarget) {
-          inpKkTarget.value = kkUtama;
-          inpKkTarget.dispatchEvent(new Event('input'));
-        }
-        const selHubBaru = cardTarget.querySelector('.in-hub');
-        if (selHubBaru) selHubBaru.value = 'Kepala Keluarga';
-
-        if (firstCard) {
-          const selHubLama = firstCard.querySelector('.in-hub');
-          if (selHubLama && selHubLama.value === 'Kepala Keluarga') selHubLama.value = 'Famili Lain';
-          const inpKkLama = firstCard.querySelector('.in-kk-ang');
-          if (inpKkLama) inpKkLama.disabled = false;
-        }
-
-        cont.insertBefore(cardTarget, firstCard);
-        if (namaBaru && namaBaru !== 'Anggota ini') setValSafe('nama', namaBaru);
-        sinkronKKUtamaKeAnggota1();
-        alert(`"${namaBaru}" telah dipindahkan menjadi Penanggung Jawab Utama (Anggota #1).\nSilakan pastikan No. HP terisi lalu klik tombol simpan/ajukan di bagian bawah.`);
-      },
-      'Ya, Jadikan Penanggung Jawab',
-      'btn-blue'
-    );
-  }
-
-  function tambahBarisAnggota(data) {
-    const cont = document.getElementById('anggotaContainer');
-    if (!cont) return;
-    const card = document.createElement('div'); card.className = 'member-card';
-    if (data && data.linkKtp) card.dataset.existingKtp = data.linkKtp;
-    if (data && data.linkKkAnggota) card.dataset.existingKkAnggota = data.linkKkAnggota;
-
-    const head = document.createElement('div'); head.className = 'member-head';
-    const title = document.createElement('span'); title.className = 'anggota-label';
-    const btnGroup = document.createElement('div'); btnGroup.style.cssText = 'display:flex; gap:4px; flex-wrap:wrap;';
-
-    const btnPromosi = document.createElement('button');
-    btnPromosi.type = 'button'; btnPromosi.className = 'btn btn-blue btn-sm btn-promosi';
-    btnPromosi.textContent = '★ Jadikan Penanggung Jawab';
-    btnPromosi.onclick = function() { jadikanPenanggungJawabUtama(card); };
-
-    const btnUp = document.createElement('button'); btnUp.type = 'button'; btnUp.className = 'btn btn-sm btn-up';
-    btnUp.style.cssText = 'background:#e9ecef; color:#212529;'; btnUp.textContent = '▲ Naik';
-    btnUp.onclick = function() {
-      const prev = card.previousElementSibling;
-      if (prev && prev !== cont.firstElementChild) { cont.insertBefore(card, prev); sinkronKKUtamaKeAnggota1(); }
-    };
-
-    const btnDown = document.createElement('button'); btnDown.type = 'button'; btnDown.className = 'btn btn-sm btn-down';
-    btnDown.style.cssText = 'background:#e9ecef; color:#212529;'; btnDown.textContent = '▼ Turun';
-    btnDown.onclick = function() {
-      const next = card.nextElementSibling;
-      if (next) { cont.insertBefore(next, card); sinkronKKUtamaKeAnggota1(); }
-    };
-
-    const del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn-red btn-sm btn-del'; del.textContent = 'Hapus';
-    del.addEventListener('click', function() {
-      if (document.querySelectorAll('#anggotaContainer .member-card').length <= 1) { alert('Minimal harus ada 1 anggota keluarga.'); return; }
-      card.remove(); sinkronKKUtamaKeAnggota1();
-    });
-
-    btnGroup.appendChild(btnPromosi); btnGroup.appendChild(btnUp); btnGroup.appendChild(btnDown); btnGroup.appendChild(del);
-    head.appendChild(title); head.appendChild(btnGroup);
-
-    const r1 = document.createElement('div'); r1.className = 'row';
-    r1.appendChild(buatKolom('NIK / No. KTP (16 Digit Angka) *', buatInput('text', 'in-nik num-only', data ? data.nik : '', 'Wajib 16 digit angka', true, 16, 16, '\\d{16}')));
-    r1.appendChild(buatKolom('Nama Lengkap *', buatInput('text', 'in-nama', data ? data.nama : '', 'Sesuai KK / KTP', true)));
-
-    const r2 = document.createElement('div'); r2.className = 'row';
-    const inpKkAng = buatInput('text', 'in-kk-ang num-only', data ? data.kkAnggota : '', 'Kosongkan jika sama (16 digit)', false, 16, 16, '\\d{16}');
-    r2.appendChild(buatKolom('No. KK Anggota (Opsional jika beda KK)', inpKkAng));
-    r2.appendChild(buatKolom('No. HP Anggota (10–13 Angka)', buatInput('tel', 'in-hp-ang num-only', data ? data.hpAnggota : '', '08xxxxxxxxxx', false, 10, 13, '\\d{10,13}')));
-
-    const r3 = document.createElement('div'); r3.className = 'row';
-    r3.appendChild(buatKolom('Hubungan *', buatSelect('in-hub', ['Kepala Keluarga', 'Istri', 'Anak', 'Orang Tua / Mertua', 'Kos', 'Famili Lain'], data ? data.hubungan : '')));
-    r3.appendChild(buatKolom('Jenis Kelamin *', buatSelect('in-jk', ['Laki-laki', 'Perempuan'], data ? data.jk : '')));
-    r3.appendChild(buatKolom('Agama *', buatSelect('in-agama', masterAgamaList, data ? data.agama : '')));
-
-    const r3b = document.createElement('div'); r3b.className = 'row';
-    const pekValRaw = data && data.pekerjaan && data.pekerjaan !== '-' ? data.pekerjaan : '';
-    const isPekInList = !pekValRaw || masterPekerjaanList.includes(pekValRaw);
-    const selPek = buatSelect('in-pek-sel', masterPekerjaanList, isPekInList ? pekValRaw : 'Lainnya');
-    selPek.required = false;
-
-    const inpPekLain = buatInput('text', 'in-pek-lain', isPekInList ? '' : pekValRaw, 'Tuliskan jenis pekerjaan...', false);
-    if (isPekInList && pekValRaw !== 'Lainnya') inpPekLain.classList.add('hidden');
-    selPek.onchange = function() {
-      if (this.value === 'Lainnya') { inpPekLain.classList.remove('hidden'); inpPekLain.focus(); }
-      else { inpPekLain.classList.add('hidden'); inpPekLain.value = ''; }
-    };
-    const colPek = buatKolom('Pekerjaan', selPek);
-    inpPekLain.style.marginTop = '6px';
-    colPek.appendChild(inpPekLain);
-    r3b.appendChild(colPek);
-
-    r3b.appendChild(buatKolom('Tempat Lahir *', buatInput('text', 'in-tmp', data ? data.tempatLahir : '', 'Contoh: Gresik / Surabaya', true)));
-    const tglInp = buatInput('text', 'in-tgl num-only', data ? data.tglLahir : '', 'dd/mm/yyyy', true, 10, 10, '(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[012])/\\d{4}');
-    formatAutoTanggal(tglInp);
-    r3b.appendChild(buatKolom('Tanggal Lahir (dd/mm/yyyy) *', tglInp));
-
-    const r5 = document.createElement('div'); r5.className = 'row'; r5.style.marginBottom = '0';
-    const fileKtp = document.createElement('input'); fileKtp.type = 'file'; fileKtp.className = 'in-file-ktp'; fileKtp.accept = '.jpg,.jpeg,.png,.pdf';
-    r5.appendChild(buatKolom((data && data.linkKtp) ? 'Upload KTP Baru (Opsional - KTP tersimpan)' : 'Upload Foto / Scan KTP Anggota (Opsional)', fileKtp));
-
-    const boxBedaKK = document.createElement('div');
-    boxBedaKK.className = 'box-beda-kk hidden';
-    boxBedaKK.style.cssText = 'background:#e7f1ff; border:1px solid #b6d4fe; padding:10px; border-radius:6px; margin-top:10px;';
-    const lblBeda = document.createElement('label');
-    lblBeda.style.color = '#084298'; lblBeda.textContent = 'Dokumen & Alamat Asal Anggota (Karena Berbeda Nomor KK)';
-    boxBedaKK.appendChild(lblBeda);
-
-    const rKkFile = document.createElement('div'); rKkFile.style.marginBottom = '8px';
-    const fileKkAng = document.createElement('input'); fileKkAng.type = 'file'; fileKkAng.className = 'in-file-kk-ang'; fileKkAng.accept = '.jpg,.jpeg,.png,.pdf';
-    rKkFile.appendChild(buatKolom((data && data.linkKkAnggota) ? 'Upload Foto KK Anggota Baru (Opsional - KK tersimpan)' : 'Upload Foto / Scan KK Anggota (Opsional)', fileKkAng));
-    boxBedaKK.appendChild(rKkFile);
-
-    const selProvAng = document.createElement('select'); selProvAng.className = 'in-asal-prov';
-    const selKotaAng = document.createElement('select'); selKotaAng.className = 'in-asal-kab';
-    const selKecAng = document.createElement('select'); selKecAng.className = 'in-asal-kec';
-    const selKelAng = document.createElement('select'); selKelAng.className = 'in-asal-kel';
-
-    selProvAng.onchange = function() {
-      const pId = selProvAng.options.item(selProvAng.selectedIndex)?.dataset.id || '';
-      selKotaAng.innerHTML = '<option value="">- Pilih Kabupaten / Kota -</option>';
-      selKecAng.innerHTML = '<option value="">- Pilih Kecamatan -</option>';
-      selKelAng.innerHTML = '<option value="">- Pilih Kelurahan / Desa -</option>';
-      if (pId) muatDropdownWilayah(selKotaAng, 'kota', pId);
-    };
-    selKotaAng.onchange = function() {
-      const kId = selKotaAng.options.item(selKotaAng.selectedIndex)?.dataset.id || '';
-      selKecAng.innerHTML = '<option value="">- Pilih Kecamatan -</option>';
-      selKelAng.innerHTML = '<option value="">- Pilih Kelurahan / Desa -</option>';
-      if (kId) muatDropdownWilayah(selKecAng, 'kecamatan', kId);
-    };
-    selKecAng.onchange = function() {
-      const kcId = selKecAng.options.item(selKecAng.selectedIndex)?.dataset.id || '';
-      selKelAng.innerHTML = '<option value="">- Pilih Kelurahan / Desa -</option>';
-      if (kcId) muatDropdownWilayah(selKelAng, 'kelurahan', kcId);
-    };
-
-    const rWil1 = document.createElement('div'); rWil1.className = 'row';
-    rWil1.appendChild(buatKolom('Provinsi Asal', selProvAng));
-    rWil1.appendChild(buatKolom('Kabupaten / Kota Asal', selKotaAng));
-    boxBedaKK.appendChild(rWil1);
-
-    const rWil2 = document.createElement('div'); rWil2.className = 'row';
-    rWil2.appendChild(buatKolom('Kecamatan Asal', selKecAng));
-    rWil2.appendChild(buatKolom('Kelurahan / Desa Asal', selKelAng));
-    boxBedaKK.appendChild(rWil2);
-
-    const rAsalAlmt = document.createElement('div'); rAsalAlmt.className = 'row'; rAsalAlmt.style.marginBottom = '0';
-    rAsalAlmt.appendChild(buatKolom('Alamat Jalan / Dusun', buatInput('text', 'in-asal-alamat', data ? data.asalAlamat : '', 'Alamat sesuai KK anggota', false)));
-    rAsalAlmt.appendChild(buatKolom('RT', buatInput('text', 'in-asal-rt num-only', data ? data.asalRT : '', '001', false, 1, 4)));
-    rAsalAlmt.appendChild(buatKolom('RW', buatInput('text', 'in-asal-rw num-only', data ? data.asalRW : '', '002', false, 1, 4)));
-    boxBedaKK.appendChild(rAsalAlmt);
-
-    let wilayahAngLoaded = false;
-    function toggleBoxBedaKK() {
-      const kkUtama = document.getElementById('nomorKK')?.value.trim() || '';
-      const kkAng = inpKkAng.value.trim();
-      if (kkAng && kkAng !== kkUtama && !inpKkAng.disabled) {
-        boxBedaKK.classList.remove('hidden');
-        if (!wilayahAngLoaded) {
-          wilayahAngLoaded = true;
-          isiWilayahBertingkatOtomatis(selProvAng, selKotaAng, selKecAng, selKelAng, data || {});
-        }
-      } else {
-        boxBedaKK.classList.add('hidden');
-      }
-    }
-    inpKkAng.addEventListener('input', toggleBoxBedaKK);
-
-    card.appendChild(head); card.appendChild(r1); card.appendChild(r2); card.appendChild(r3); card.appendChild(r3b); card.appendChild(r5); card.appendChild(boxBedaKK);
-    cont.appendChild(card); sinkronKKUtamaKeAnggota1(); toggleBoxBedaKK();
-  }
-
-  function sinkronKKUtamaKeAnggota1() {
-    const cards = document.querySelectorAll('#anggotaContainer .member-card');
-    const kkUtamaVal = document.getElementById('nomorKK')?.value.trim() || '';
-    cards.forEach((card, i) => {
-      const lbl = card.querySelector('.anggota-label');
-      const btnPromosi = card.querySelector('.btn-promosi');
-      const btnUp = card.querySelector('.btn-up');
-      const btnDown = card.querySelector('.btn-down');
-      const btnDel = card.querySelector('.btn-del');
-      const selHub = card.querySelector('.in-hub');
-      const inpKk = card.querySelector('.in-kk-ang');
-      const inpHp = card.querySelector('.in-hp-ang');
-
-      if (i === 0 && !currentIsOwnerOnly) {
-        if (lbl) lbl.textContent = 'Anggota #1 (Penanggung Jawab Rumah - Wajib)';
-        if (btnPromosi) btnPromosi.classList.add('hidden');
-        if (btnUp) btnUp.classList.add('hidden');
-        if (btnDown) btnDown.classList.add('hidden');
-        if (btnDel) btnDel.classList.add('hidden');
-        if (selHub && !selHub.value) selHub.value = 'Kepala Keluarga';
-        if (inpKk) { inpKk.value = kkUtamaVal; inpKk.disabled = true; }
-        if (inpHp) { inpHp.required = true; inpHp.placeholder = 'Wajib diisi (10–13 angka)'; }
-      } else {
-        if (lbl) lbl.textContent = 'Anggota #' + (i + 1);
-        const isKosItem = selHub && String(selHub.value || '').toLowerCase().includes('kos');
-        if (btnPromosi) btnPromosi.classList.toggle('hidden', isKosItem || Boolean(activePendingUpdateId));
-        if (btnUp) btnUp.classList.remove('hidden');
-        if (btnDown) btnDown.classList.remove('hidden');
-        if (btnDel) btnDel.classList.remove('hidden');
-        if (inpKk && !activePendingUpdateId) inpKk.disabled = false;
-        if (inpHp) { inpHp.required = false; inpHp.placeholder = '08xxxxxxxxxx'; }
-      }
-    });
-  }
-
-  document.getElementById('wargaForm')?.addEventListener('submit', async function(e) {
-    e.preventDefault();
-    if (!sesiPortalAktif) { alert('Sesi tidak valid. Silakan muat ulang halaman.'); return; }
-
-    const mode = document.getElementById('jenisPengajuan')?.value || 'baru';
-    const nikAkses = document.getElementById('nikAkses')?.value.trim() || sesiPortalAktif.nik;
-    const pinInput = document.getElementById('pinAkses')?.value.trim() || sesiPortalAktif.pin;
-    const nikAdmin = isModeBantuWargaAdmin ? sesiPortalAktif.nik : (document.getElementById('nikAdminOverride')?.value.trim() || '');
-    const pinKirim = isModeBantuWargaAdmin ? sesiPortalAktif.pin : pinInput;
-
-    const isLoggedWarga = Boolean(sesiPortalAktif.isWarga && (sesiPortalAktif.wargaData.daftarRumah || new Array()).length > 0);
-    if (mode === 'baru' && !isLoggedWarga && !isModeBantuWargaAdmin) {
-      if (!/^\d{6}$/.test(pinInput) || pinInput === '000000') {
-        alert('Buat PIN Keamanan baru 6 digit angka (selain 000000).');
-        return;
-      }
-    }
-
-    const fileInput = document.getElementById('fileKK');
-    if (mode === 'baru' && (!fileInput || fileInput.files.length === 0)) {
-      alert(currentIsOwnerOnly ? 'Upload Foto / Scan KTP Pemilik Rumah wajib dilampirkan.' : 'Upload Foto / Scan KK wajib dilampirkan.');
-      return;
-    }
-
-    let fileData = null, fileName = null;
-    if (fileInput && fileInput.files.length > 0) {
-      if (fileInput.files.item(0).size > 5 * 1024 * 1024) { alert('Ukuran berkas maksimal 5 MB.'); return; }
-      fileData = await bacaFileBase64(fileInput.files.item(0)); fileName = fileInput.files.item(0).name;
-    }
-
-    const anggotaList = new Array();
-    if (!currentIsOwnerOnly) {
-      const cards = document.querySelectorAll('#anggotaContainer .member-card');
-      for (let i = 0; i < cards.length; i++) {
-        const card = cards[i];
-        const ktpInput = card.querySelector('.in-file-ktp');
-        let ktpData = null, ktpName = null;
-        if (ktpInput && ktpInput.files.length > 0) {
-          if (ktpInput.files.item(0).size > 5 * 1024 * 1024) { alert(`Ukuran KTP Anggota #${i + 1} melebihi 5 MB.`); return; }
-          ktpData = await bacaFileBase64(ktpInput.files.item(0)); ktpName = ktpInput.files.item(0).name;
-        }
-
-        const kkAngInput = card.querySelector('.in-file-kk-ang');
-        let kkAngData = null, kkAngName = null;
-        if (kkAngInput && kkAngInput.files.length > 0) {
-          if (kkAngInput.files.item(0).size > 5 * 1024 * 1024) { alert(`Ukuran KK Anggota #${i + 1} melebihi 5 MB.`); return; }
-          kkAngData = await bacaFileBase64(kkAngInput.files.item(0)); kkAngName = kkAngInput.files.item(0).name;
-        }
-
-        const kkAngVal = card.querySelector('.in-kk-ang')?.value.trim() || '';
-        const kkUtamaVal = document.getElementById('nomorKK')?.value.trim() || '';
-        const isBedaKK = Boolean(kkAngVal && kkAngVal !== kkUtamaVal);
-
-        const pekSelVal = card.querySelector('.in-pek-sel')?.value || '';
-        const pekLainVal = card.querySelector('.in-pek-lain')?.value.trim() || '';
-        const pekFinal = (pekSelVal === 'Lainnya' && pekLainVal) ? pekLainVal : (pekSelVal || '-');
-
-        anggotaList.push({
-          nik: card.querySelector('.in-nik')?.value.trim() || '',
-          kkAnggota: kkAngVal || kkUtamaVal,
-          nama: card.querySelector('.in-nama')?.value.trim() || '',
-          hpAnggota: card.querySelector('.in-hp-ang')?.value.trim() || '',
-          hubungan: card.querySelector('.in-hub')?.value || '',
-          jk: card.querySelector('.in-jk')?.value || '',
-          agama: card.querySelector('.in-agama')?.value || '',
-          pekerjaan: pekFinal,
-          tempatLahir: card.querySelector('.in-tmp')?.value.trim() || '',
-          tglLahir: card.querySelector('.in-tgl')?.value.trim() || '',
-          existingKtpUrl: card.dataset.existingKtp || '', ktpFileData: ktpData, ktpFileName: ktpName,
-          existingKkAnggotaUrl: card.dataset.existingKkAnggota || '', kkAnggotaFileData: kkAngData, kkAnggotaFileName: kkAngName,
-          asalProvinsi: isBedaKK ? (card.querySelector('.in-asal-prov')?.value || '') : '',
-          asalKabKota: isBedaKK ? (card.querySelector('.in-asal-kab')?.value || '') : '',
-          asalKecamatan: isBedaKK ? (card.querySelector('.in-asal-kec')?.value || '') : '',
-          asalKelurahan: isBedaKK ? (card.querySelector('.in-asal-kel')?.value || '') : '',
-          asalAlamat: isBedaKK ? (card.querySelector('.in-asal-alamat')?.value.trim() || '') : '',
-          asalRT: isBedaKK ? (card.querySelector('.in-asal-rt')?.value.trim() || '') : '',
-          asalRW: isBedaKK ? (card.querySelector('.in-asal-rw')?.value.trim() || '') : ''
-        });
-      }
-    }
-
-    const btn = document.getElementById('btnSubmit');
-    if (btn) { btn.disabled = true; btn.textContent = 'Mengunggah Berkas & Menyimpan...'; }
-
-    const formData = {
-      mode: mode, isOwnerOnly: currentIsOwnerOnly, nikAkses: nikAkses, pin: pinKirim,
-      nikAdmin: nikAdmin, pinWargaBaru: pinInput,
-      nomorKK: document.getElementById('nomorKK')?.value.trim() || '',
-      blok: document.getElementById('blok')?.value || '',
-      noRumah: document.getElementById('noRumah')?.value || '',
-      nama: document.getElementById('nama')?.value.trim() || '',
-      hunian: document.getElementById('hunian')?.value || '',
-      hp: document.getElementById('hpPemilik')?.value.trim() || '',
-      keterangan: document.getElementById('keterangan')?.value.trim() || '',
-      asalProvinsi: currentIsOwnerOnly ? '' : (document.getElementById('asalProvinsi')?.value || ''),
-      asalKabKota: currentIsOwnerOnly ? '' : (document.getElementById('asalKabKota')?.value || ''),
-      asalKecamatan: currentIsOwnerOnly ? '' : (document.getElementById('asalKecamatan')?.value || ''),
-      asalKelurahan: currentIsOwnerOnly ? '' : (document.getElementById('asalKelurahan')?.value || ''),
-      asalAlamat: currentIsOwnerOnly ? '' : (document.getElementById('asalAlamat')?.value.trim() || ''),
-      asalRT: currentIsOwnerOnly ? '' : (document.getElementById('asalRT')?.value.trim() || ''),
-      asalRW: currentIsOwnerOnly ? '' : (document.getElementById('asalRW')?.value.trim() || ''),
-      fileData: fileData, fileName: fileName, anggotaList: anggotaList
-    };
-
-    google.script.run.withSuccessHandler(function(res) {
-      if (btn) { btn.disabled = false; btn.textContent = 'Simpan Data Warga'; }
-      tampilkanPesan(res.message, res.success);
-      if (res.success) {
-        if (!isLoggedWarga && !isModeBantuWargaAdmin) {
-          sesiPortalAktif.pin = pinInput;
-          sesiPortalAktif.isWarga = true;
-        }
-        if (res.isPendingVerification && !isModeBantuWargaAdmin) {
-          if (!sesiPortalAktif.wargaData.daftarRumah) sesiPortalAktif.wargaData.daftarRumah = new Array();
-          const sudahAda = sesiPortalAktif.wargaData.daftarRumah.some(r => r.blok === res.blok && r.noRumah === res.noRumah);
-          if (!sudahAda && res.blok && res.noRumah) {
-            sesiPortalAktif.wargaData.daftarRumah.push({
-              blok: res.blok, noRumah: res.noRumah, nomorKK: formData.nomorKK,
-              hunian: res.hunian || 'Pengajuan Baru', nama: formData.nama,
-              statusAjuan: 'Menunggu Verifikasi'
-            });
-          }
-          const selJ = document.getElementById('jenisPengajuan');
-          if (selJ) selJ.value = 'update';
-          toggleMode();
-        } else if (mode === 'baru') {
-          resetFormDataWarga();
-        }
-      }
-    }).withFailureHandler(function(err) {
-      if (btn) { btn.disabled = false; btn.textContent = 'Simpan Data Warga'; }
-      tampilkanPesan('Terjadi kesalahan jaringan/server: ' + (err && err.message ? err.message : err), false);
-    }).prosesDataWarga(formData);
-  });
-
-  function buatKolom(labelText, inputEl) {
-    const col = document.createElement('div'); col.className = 'col';
-    const lbl = document.createElement('label'); lbl.textContent = labelText;
-    col.appendChild(lbl); col.appendChild(inputEl); return col;
-  }
-
-  function buatInput(type, className, val, placeholder, required, minLen, maxLen, pattern) {
-    const inp = document.createElement('input'); inp.type = type; inp.className = className;
-    inp.value = val || ''; inp.placeholder = placeholder || '';
-    if (required) inp.required = true;
-    if (minLen) inp.minLength = minLen;
-    if (maxLen) inp.maxLength = maxLen;
-    if (pattern) inp.pattern = pattern;
-    return inp;
-  }
-
-  function buatSelect(className, options, selectedVal) {
-    const sel = document.createElement('select'); sel.className = className; sel.required = true;
-    const def = document.createElement('option'); def.value = ''; def.textContent = '- Pilih -'; sel.appendChild(def);
-    options.forEach(opt => {
-      const o = document.createElement('option'); o.value = opt; o.textContent = opt;
-      if (opt === selectedVal) o.selected = true;
-      sel.appendChild(o);
-    });
-    return sel;
   }
 </script>
