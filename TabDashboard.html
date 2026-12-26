@@ -222,7 +222,10 @@
       <div id="secMasterPosIplAdmin">
         <div class="sec-title" style="margin-top:0;">
           <span>⚙️ Pengaturan Tarif Rutin &amp; Pos Iuran Insidentil / Sukarela</span>
-          <button type="button" class="btn btn-blue btn-sm" onclick="muatMasterPosIplDashboard()">🔄 Muat Daftar Pos</button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-amber btn-sm" onclick="jalankanRekalkulasiMassalIPL()">🔄 Rekalkulasi Massal Tarif</button>
+            <button type="button" class="btn btn-blue btn-sm" onclick="muatMasterPosIplDashboard()">🔄 Muat Daftar Pos</button>
+          </div>
         </div>
         <div class="auth-box" style="background:#f8f9fa;">
           <input type="hidden" id="posIplEditRowNum" value="-1">
