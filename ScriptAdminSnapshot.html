@@ -1,0 +1,340 @@
+<script>
+  function getDefaultPeriodeLaluDash() {
+    const now = new Date();
+    let bln = now.getMonth();
+    let thn = now.getFullYear();
+    if (bln === 0) { bln = 12; thn -= 1; }
+    return {
+      bulan: String(bln).padStart(2, '0'),
+      tahun: String(thn)
+    };
+  }
+  function initKontrolSnapshotDashboard() {
+    const def = getDefaultPeriodeLaluDash();
+    const selBlnW = document.getElementById('snapWargaBulan');
+    const inpThnW = document.getElementById('snapWargaTahun');
+    if (selBlnW && !selBlnW.dataset.initDone) {
+      selBlnW.value = def.bulan;
+      selBlnW.dataset.initDone = 'true';
+    }
+    if (inpThnW && !inpThnW.value) inpThnW.value = def.tahun;
+    const selBlnI = document.getElementById('snapIplBulan');
+    const inpThnI = document.getElementById('snapIplTahun');
+    if (selBlnI && !selBlnI.dataset.initDone) {
+      selBlnI.value = def.bulan;
+      selBlnI.dataset.initDone = 'true';
+    }
+    if (inpThnI && !inpThnI.value) inpThnI.value = def.tahun;
+  }
+  function getPeriodeSnapWargaTerpilih() {
+    const bln = document.getElementById('snapWargaBulan')?.value || '01';
+    const thn = String(document.getElementById('snapWargaTahun')?.value || '').trim();
+    return `${bln}/${thn}`;
+  }
+  function getPeriodeSnapIplTerpilih() {
+    const bln = document.getElementById('snapIplBulan')?.value || '01';
+    const thn = String(document.getElementById('snapIplTahun')?.value || '').trim();
+    return `${bln}/${thn}`;
+  }
+  function cekStatusKunciSnapshotWarga() {
+    if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
+    initKontrolSnapshotDashboard();
+    const periode = getPeriodeSnapWargaTerpilih();
+    const banner = document.getElementById('snapWargaStatusBanner');
+    const btnPost = document.getElementById('btnPostingSnapshotWarga');
+    const btnUnpost = document.getElementById('btnUnpostingSnapshotWarga');
+    if (banner) banner.textContent = `Memeriksa status arsip kependudukan periode ${periode}...`;
+    google.script.run.withSuccessHandler(function(res) {
+      if (!res || !res.success) return;
+      if (res.locked) {
+        if (banner) {
+          banner.style.color = '#842029';
+          banner.textContent = `🔒 TERKUNCI: Periode ${periode} sudah di-posting (${res.count} unit KK/Rumah) oleh ${res.petugas} pada ${res.waktu}.`;
+        }
+        if (btnPost) { btnPost.disabled = true; btnPost.textContent = '🔒 Sudah Di-posting'; }
+        if (btnUnpost) btnUnpost.classList.remove('hidden');
+      } else {
+        if (banner) {
+          banner.style.color = '#0f5132';
+          banner.textContent = `🟢 TERBUKA: Periode ${periode} belum di-posting. Siap dikunci sebagai snapshot bulanan.`;
+        }
+        if (btnPost) { btnPost.disabled = false; btnPost.textContent = '📸 Posting Warga'; }
+        if (btnUnpost) btnUnpost.classList.add('hidden');
+      }
+    }).cekStatusSnapshotWargaBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode);
+  }
+  function postingSnapshotKependudukanBulanan() {
+    if (!sesiPortalAktif) return;
+    const periode = getPeriodeSnapWargaTerpilih();
+    if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(periode)) {
+      alert('Pilih bulan dan masukkan tahun 4 digit yang valid.');
+      return;
+    }
+    tampilkanKonfirmasi(
+      `Posting & kunci seluruh data kependudukan (DataKK & AnggotaKeluarga) untuk periode ${periode} ke arsip SnapshotWargaBulanan?`,
+      function() {
+        const btn = document.getElementById('btnPostingSnapshotWarga');
+        if (btn) { btn.disabled = true; btn.textContent = 'Mem-posting...'; }
+        google.script.run.withSuccessHandler(function(res) {
+          alert(res.message);
+          cekStatusKunciSnapshotWarga();
+        }).withFailureHandler(function(err) {
+          alert('Gagal mem-posting snapshot warga: ' + (err && err.message ? err.message : err));
+          cekStatusKunciSnapshotWarga();
+        }).postingSnapshotWargaBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode);
+      },
+      'Ya, Posting Snapshot',
+      'btn-green'
+    );
+  }
+  function prosesUnpostingSnapshotWarga() {
+    if (!sesiPortalAktif) return;
+    const periode = getPeriodeSnapWargaTerpilih();
+    tampilkanInputModal(
+      'Unposting / Buka Kunci Snapshot Warga',
+      `Masukkan alasan membuka kunci arsip kependudukan periode ${periode}:`,
+      'Contoh: Revisi data anggota keluarga / pindah rumah',
+      true,
+      function(alasan) {
+        google.script.run.withSuccessHandler(function(res) {
+          alert(res.message);
+          cekStatusKunciSnapshotWarga();
+        }).unpostingSnapshotWargaBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode, alasan);
+      }
+    );
+  }
+
+  function cekStatusKunciSnapshotIPL() {
+    if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
+    initKontrolSnapshotDashboard();
+    const periode = getPeriodeSnapIplTerpilih();
+    const banner = document.getElementById('snapIplStatusBanner');
+    const btnPost = document.getElementById('btnPostingSnapshotIPL');
+    const btnUnpost = document.getElementById('btnUnpostingSnapshotIPL');
+    if (banner) banner.textContent = `Memeriksa status tutup buku IPL periode ${periode}...`;
+    google.script.run.withSuccessHandler(function(res) {
+      if (!res || !res.success) return;
+      if (res.locked) {
+        if (banner) {
+          banner.style.color = '#842029';
+          banner.textContent = `🔒 TERKUNCI: Tutup buku IPL periode ${periode} sudah di-posting (${res.count} unit rumah) oleh ${res.petugas} pada ${res.waktu}.`;
+        }
+        if (btnPost) { btnPost.disabled = true; btnPost.textContent = '🔒 Sudah Di-posting'; }
+        if (btnUnpost) btnUnpost.classList.remove('hidden');
+      } else {
+        if (banner) {
+          banner.style.color = '#0f5132';
+          banner.textContent = `🟢 TERBUKA: Tutup buku IPL periode ${periode} belum di-posting. Siap dikunci sebagai arsip bulanan.`;
+        }
+        if (btnPost) { btnPost.disabled = false; btnPost.textContent = '📌 Posting IPL'; }
+        if (btnUnpost) btnUnpost.classList.add('hidden');
+      }
+    }).cekStatusSnapshotIPLBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode);
+  }
+  function prosesPostingSnapshotIPL() {
+    if (!sesiPortalAktif) return;
+    const periode = getPeriodeSnapIplTerpilih();
+    if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(periode)) {
+      alert('Pilih bulan dan masukkan tahun 4 digit yang valid.');
+      return;
+    }
+    tampilkanKonfirmasi(
+      `Posting & kunci tutup buku IPL seluruh unit rumah untuk periode ${periode} ke arsip SnapshotIPLBulanan?`,
+      function() {
+        const btn = document.getElementById('btnPostingSnapshotIPL');
+        if (btn) { btn.disabled = true; btn.textContent = 'Mem-posting...'; }
+        google.script.run.withSuccessHandler(function(res) {
+          alert(res.message);
+          cekStatusKunciSnapshotIPL();
+        }).withFailureHandler(function(err) {
+          alert('Gagal mem-posting snapshot IPL: ' + (err && err.message ? err.message : err));
+          cekStatusKunciSnapshotIPL();
+        }).postingSnapshotIPLBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode);
+      },
+      'Ya, Posting IPL',
+      'btn-blue'
+    );
+  }
+  function prosesUnpostingSnapshotIPL() {
+    if (!sesiPortalAktif) return;
+    const periode = getPeriodeSnapIplTerpilih();
+    tampilkanInputModal(
+      'Unposting / Buka Kunci Snapshot IPL',
+      `Masukkan alasan membuka kunci tutup buku IPL periode ${periode}:`,
+      'Contoh: Revisi verifikasi bukti transfer warga',
+      true,
+      function(alasan) {
+        google.script.run.withSuccessHandler(function(res) {
+          alert(res.message);
+          cekStatusKunciSnapshotIPL();
+        }).unpostingSnapshotIPLBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode, alasan);
+      }
+    );
+  }
+  const _origSwitchDashSubTab = typeof switchDashSubTab === 'function' ? switchDashSubTab : null;
+  switchDashSubTab = function(subKey) {
+    if (_origSwitchDashSubTab) _origSwitchDashSubTab(subKey);
+    initKontrolSnapshotDashboard();
+    if (subKey === 'warga') cekStatusKunciSnapshotWarga();
+    if (subKey === 'ipl') cekStatusKunciSnapshotIPL();
+  };
+  const _origDownloadLaporanCSV = typeof downloadLaporanCSV === 'function' ? downloadLaporanCSV : null;
+  downloadLaporanCSV = function() {
+    if (!sesiPortalAktif) return;
+    const jenis = document.getElementById('exportJenis')?.value || 'IPL';
+    const blok = document.getElementById('exportBlok')?.value || '';
+    const bulan = document.getElementById('exportBulan')?.value || '';
+    const tahun = document.getElementById('exportTahun')?.value || '';
+    const btn = document.getElementById('btnExportCsv');
+    if (bulan && tahun && (jenis === 'WARGA' || jenis === 'IPL')) {
+      const periode = `${bulan}/${tahun}`;
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyiapkan CSV...'; }
+      const runner = google.script.run.withSuccessHandler(function(res) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Unduh CSV'; }
+        if (!res || !res.success) { alert(res ? res.message : 'Gagal membuat CSV.'); return; }
+        const blob = new Blob([res.csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = res.fileName;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }).withFailureHandler(function(err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Unduh CSV'; }
+        alert('Gagal mengekspor CSV: ' + (err && err.message ? err.message : err));
+      });
+      if (jenis === 'WARGA') runner.exportLaporanWargaBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode);
+      else runner.exportLaporanIPLBulanan(sesiPortalAktif.nik, sesiPortalAktif.pin, periode, blok);
+      return;
+    }
+    if (_origDownloadLaporanCSV) _origDownloadLaporanCSV();
+  };
+
+  hitungRingkasanSplitIpl = function() {
+    if (!activeSplitIplState) return;
+    const danaTersedia = Math.max(0, Number(activeSplitIplState.saldoSebelumnya || 0)) + Number(activeSplitIplState.nominalTransfer || 0);
+    let totalPos = 0;
+    document.querySelectorAll('.split-pos-inp').forEach(inp => {
+      totalPos += parseInt(String(inp.value || '0').replace(/\D/g, ''), 10) || 0;
+    });
+    const dendaNom = parseInt(String(document.getElementById('splitIplDendaNominal')?.value || '0').replace(/\D/g, ''), 10) || 0;
+    const totalAlokasi = totalPos + dendaNom;
+    const saldoAkhir = danaTersedia - totalAlokasi;
+    document.getElementById('splitIplDanaTersedia').textContent = 'Rp ' + danaTersedia.toLocaleString('id-ID');
+    document.getElementById('splitIplTotalAlokasi').textContent = 'Rp ' + totalAlokasi.toLocaleString('id-ID');
+    const elAkhir = document.getElementById('splitIplSaldoAkhir');
+    if (saldoAkhir > 0) {
+      elAkhir.textContent = `Saldo Titipan / Lebih Bayar Rp ${saldoAkhir.toLocaleString('id-ID')} (Bulan berikutnya belum terbayar)`;
+      elAkhir.style.color = '#0f5132';
+    } else if (saldoAkhir < 0) {
+      elAkhir.textContent = `Alokasi melebihi dana sebesar Rp ${Math.abs(saldoAkhir).toLocaleString('id-ID')} (Kurangi jumlah bulan lunas agar sisa dana menjadi Saldo Titipan)`;
+      elAkhir.style.color = '#dc3545';
+    } else {
+      elAkhir.textContent = 'Lunas (Rp 0)';
+      elAkhir.style.color = '#0d6efd';
+    }
+  };
+  const _origSubmitMasterPosIplAdmin = typeof submitMasterPosIplAdmin === 'function' ? submitMasterPosIplAdmin : null;
+  submitMasterPosIplAdmin = function() {
+    const editRow = parseInt(document.getElementById('posIplEditRowNum')?.value || '-1', 10);
+    const namaPos = document.getElementById('posIplNamaInput')?.value.trim() || '';
+    const mulai = document.getElementById('posIplMulaiInput')?.value.trim() || '';
+    if (editRow > 0) {
+      tampilkanKonfirmasi(
+        `⚠️ PERINGATAN EDIT BARIS TARIF LAMA:\n\n` +
+        `Anda sedang mengubah baris tarif yang sudah tersimpan ("${namaPos}" mulai ${mulai}).\n` +
+        `Mengubah nominal pada baris ini akan memengaruhi perhitungan seluruh periode mulai ${mulai} ke depan.\n\n` +
+        `• Jika Anda ingin menaikkan/mengubah tarif mulai bulan baru TANPA mengubah tarif bulan-bulan sebelumnya, klik "Batal", lalu klik "Reset" dan tambah sebagai baris Pos baru dengan nama yang sama.\n` +
+        `• Klik "Ya, Tetap Ubah Baris Ini" hanya jika Anda memang ingin mengoreksi baris tarif ini.`,
+        function() {
+          if (_origSubmitMasterPosIplAdmin) _origSubmitMasterPosIplAdmin();
+        },
+        'Ya, Tetap Ubah Baris Ini',
+        'btn-amber'
+      );
+      return;
+    }
+    if (_origSubmitMasterPosIplAdmin) _origSubmitMasterPosIplAdmin();
+  };
+  function jalankanRekalkulasiMassalIPL() {
+    if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
+    tampilkanInputModal(
+      '🔄 Rekalkulasi Massal Transaksi Rapel IPL',
+      'Masukkan Periode Mulai berlakunya tarif baru (format MM/YYYY, contoh: 07/2026).\nSistem akan otomatis menghitung ulang semua transaksi rapel terverifikasi yang mencakup periode tersebut ke depan (tanpa saldo minus, sisa dana otomatis menjadi Saldo Titipan / Lebih Bayar):',
+      'MM/YYYY (contoh: 07/2026)',
+      true,
+      function(periodeMulai) {
+        if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(periodeMulai)) {
+          alert('Format periode wajib MM/YYYY (contoh: 07/2026).');
+          return;
+        }
+        google.script.run.withSuccessHandler(function(res) {
+          alert(res.message);
+          if (res.success && typeof muatDashboard === 'function') muatDashboard();
+        }).withFailureHandler(function(err) {
+          alert('Gagal melakukan rekalkulasi massal: ' + (err && err.message ? err.message : err));
+        }).rekalkulasiTransaksiRapelTerverifikasi(sesiPortalAktif.nik, sesiPortalAktif.pin, periodeMulai);
+      }
+    );
+  }
+
+  function muatRiwayatIplSesuaiRumahTerpilih() {
+    if (!sesiPortalAktif) return;
+    const blokPilih = document.getElementById('iplBlok')?.value || '';
+    const rumahPilih = document.getElementById('iplNoRumah')?.value || '';
+    const tbody = document.getElementById('tbodyRiwayatIplWarga');
+    const box = document.getElementById('boxRiwayatIplWarga');
+    if (box) box.classList.remove('hidden');
+
+    if (!blokPilih || !rumahPilih) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Pilih Blok dan Nomor Rumah terlebih dahulu untuk melihat riwayat IPL.</td></tr>';
+      return;
+    }
+
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">⏳ Memuat riwayat IPL Blok ' + blokPilih + '-' + rumahPilih + '...</td></tr>';
+
+    google.script.run.withSuccessHandler(function(res) {
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      if (!res || !res.success) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#dc3545;">' + (res ? res.message : 'Gagal memuat riwayat.') + '</td></tr>';
+        return;
+      }
+      const list = res.list || new Array();
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Belum ada riwayat pembayaran IPL untuk Blok ' + blokPilih + '-' + rumahPilih + '.</td></tr>';
+        return;
+      }
+      list.forEach(item => {
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td'); td1.textContent = `${item.idTrx}\n${item.tglTransfer}`;
+        const td2 = document.createElement('td'); td2.textContent = `Blok ${item.blok}-${item.noRumah}\n${item.periode}`;
+        const td3 = document.createElement('td'); td3.textContent = `Rp ${Number(item.nominal).toLocaleString('id-ID')}\n(${item.metode})`;
+        const td4 = document.createElement('td'); td4.textContent = `${item.rincianSplit || '-'}\n${item.saldoAkhir || '-'}`;
+        const td5 = document.createElement('td');
+        const sp = document.createElement('span');
+        sp.className = 'badge ' + (item.status === 'Terverifikasi' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
+        sp.textContent = item.status;
+        td5.appendChild(sp);
+        const td6 = document.createElement('td');
+        if (item.linkBukti && item.linkBukti !== '-') {
+          const a = document.createElement('a'); a.href = item.linkBukti; a.target = '_blank'; a.textContent = 'Lihat Bukti';
+          td6.appendChild(a);
+        } else {
+          td6.textContent = '-';
+        }
+        tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4); tr.appendChild(td5); tr.appendChild(td6);
+        tbody.appendChild(tr);
+      });
+    }).withFailureHandler(function(err) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#dc3545;">Gagal memuat: ' + (err && err.message ? err.message : err) + '</td></tr>';
+    }).getRiwayatIPLWarga(sesiPortalAktif.nik, sesiPortalAktif.pin, blokPilih, rumahPilih);
+  }
+
+  window.cekRiwayatIplWarga = muatRiwayatIplSesuaiRumahTerpilih;
+  window.muatRiwayatIplWarga = muatRiwayatIplSesuaiRumahTerpilih;
+
+  document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('iplBlok')?.addEventListener('change', function() { setTimeout(muatRiwayatIplSesuaiRumahTerpilih, 150); });
+    document.getElementById('iplNoRumah')?.addEventListener('change', muatRiwayatIplSesuaiRumahTerpilih);
+  });
+</script>

@@ -23,20 +23,10 @@
     return clean.length === 16 || (clean.length >= 10 && clean.length <= 13);
   }
 
-  function setupStrictNumericValidation() {
-    document.addEventListener('input', function(e) {
-      const el = e.target;
-      if (el && (el.classList.contains('num-only') || el.inputMode === 'numeric')) {
-        if (!el.classList.contains('in-tgl') && !el.classList.contains('date-auto') && el.id !== 'iplJam') {
-          el.value = el.value.replace(/\D/g, '');
-        }
-      }
-    });
-  }
-
   function formatAutoTanggal(inputEl) {
-    if (!inputEl) return;
+    if (!inputEl || inputEl.dataset.autoDateBound === 'true') return;
     inputEl.classList.add('date-auto');
+    inputEl.dataset.autoDateBound = 'true';
     inputEl.addEventListener('input', function() {
       let v = this.value.replace(/\D/g, '');
       if (v.length > 8) v = v.slice(0, 8);
@@ -46,13 +36,63 @@
     });
   }
 
+  function formatAutoPeriode(inputEl) {
+    if (!inputEl || inputEl.dataset.autoPeriodeBound === 'true') return;
+    inputEl.classList.add('periode-auto');
+    inputEl.dataset.autoPeriodeBound = 'true';
+    inputEl.addEventListener('input', function() {
+      let v = this.value.replace(/\D/g, '');
+      if (v.length > 6) v = v.slice(0, 6);
+      if (v.length >= 3) this.value = v.slice(0, 2) + '/' + v.slice(2);
+      else this.value = v;
+    });
+  }
+
   function formatAutoJam(inputEl) {
-    if (!inputEl) return;
+    if (!inputEl || inputEl.dataset.autoJamBound === 'true') return;
+    inputEl.dataset.autoJamBound = 'true';
     inputEl.addEventListener('input', function() {
       let v = this.value.replace(/\D/g, '');
       if (v.length > 4) v = v.slice(0, 4);
       if (v.length >= 3) this.value = v.slice(0, 2) + ':' + v.slice(2);
       else this.value = v;
+    });
+  }
+
+  function setupStrictNumericValidation() {
+    document.addEventListener('input', function(e) {
+      const el = e.target;
+      if (!el || el.tagName !== 'INPUT') return;
+
+      const ph = String(el.placeholder || '').toLowerCase();
+      const idLow = String(el.id || '').toLowerCase();
+      const cls = el.classList;
+
+      const isTanggalField = cls.contains('in-tgl') || cls.contains('date-auto') || ph.includes('dd/mm/yyyy') || (idLow.includes('tgl') && el.type !== 'date');
+      const isPeriodeField = cls.contains('periode-auto') || ph.includes('mm/yyyy') || ((idLow.includes('periode') || idLow.includes('bulan')) && el.type === 'text');
+
+      if (isTanggalField) {
+        let v = el.value.replace(/\D/g, '');
+        if (v.length > 8) v = v.slice(0, 8);
+        if (v.length >= 5) el.value = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4);
+        else if (v.length >= 3) el.value = v.slice(0, 2) + '/' + v.slice(2);
+        else el.value = v;
+        return;
+      }
+
+      if (isPeriodeField) {
+        let v = el.value.replace(/\D/g, '');
+        if (v.length > 6) v = v.slice(0, 6);
+        if (v.length >= 3) el.value = v.slice(0, 2) + '/' + v.slice(2);
+        else el.value = v;
+        return;
+      }
+
+      if (cls.contains('num-only') || el.inputMode === 'numeric') {
+        if (el.id !== 'iplJam') {
+          el.value = el.value.replace(/\D/g, '');
+        }
+      }
     });
   }
 
@@ -87,6 +127,15 @@
 
     google.script.run.withSuccessHandler(function(cfg) {
       if (cfg) {
+        if (cfg.judulPortal) {
+          const elTitle = document.getElementById('portalMainTitle');
+          if (elTitle) elTitle.textContent = cfg.judulPortal;
+          document.title = cfg.judulPortal;
+        }
+        if (cfg.subJudulPortal) {
+          const elSub = document.getElementById('portalSubTitle');
+          if (elSub) elSub.textContent = cfg.subJudulPortal;
+        }
         if (cfg.tabs) configTabPortal = cfg.tabs;
         if (Array.isArray(cfg.agamaList) && cfg.agamaList.length > 0) masterAgamaList = cfg.agamaList;
         if (Array.isArray(cfg.pekerjaanList) && cfg.pekerjaanList.length > 0) masterPekerjaanList = cfg.pekerjaanList;
@@ -381,7 +430,11 @@
     const cacheKey = tingkat + '_' + (parentId || 'root');
     const applyOptions = (list) => {
       const labelMap = { provinsi: 'Provinsi', kota: 'Kabupaten / Kota', kecamatan: 'Kecamatan', kelurahan: 'Kelurahan / Desa' };
-      selectEl.innerHTML = `<option value="">- Pilih ${labelMap[tingkat]} -</option>`;
+      selectEl.innerHTML = '';
+      const def = document.createElement('option');
+      def.value = '';
+      def.textContent = `- Pilih ${labelMap[tingkat]} -`;
+      selectEl.appendChild(def);
       let matchedId = '';
       list.forEach(item => {
         const opt = document.createElement('option');
@@ -393,7 +446,12 @@
     };
 
     if (wilayahCache[cacheKey]) { applyOptions(wilayahCache[cacheKey]); return; }
-    selectEl.innerHTML = '<option value="">Memuat data wilayah...</option>';
+    selectEl.innerHTML = '';
+    const loadingOpt = document.createElement('option');
+    loadingOpt.value = '';
+    loadingOpt.textContent = 'Memuat data wilayah...';
+    selectEl.appendChild(loadingOpt);
+
     google.script.run.withSuccessHandler(function(list) {
       wilayahCache[cacheKey] = list || new Array();
       applyOptions(wilayahCache[cacheKey]);
@@ -413,6 +471,15 @@
     });
   }
 
+  function resetDropdownWilayah(selEl, labelText) {
+    if (!selEl) return;
+    selEl.innerHTML = '';
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = labelText;
+    selEl.appendChild(opt);
+  }
+
   function onWilayahChange(prefix, tingkat) {
     if (prefix === 'asal') {
       const selProv = document.getElementById('asalProvinsi');
@@ -421,18 +488,18 @@
       const selKel = document.getElementById('asalKelurahan');
       if (tingkat === 'provinsi') {
         const provId = selProv.options.item(selProv.selectedIndex)?.dataset.id || '';
-        selKota.innerHTML = '<option value="">- Pilih Kabupaten / Kota -</option>';
-        selKec.innerHTML = '<option value="">- Pilih Kecamatan -</option>';
-        selKel.innerHTML = '<option value="">- Pilih Kelurahan / Desa -</option>';
+        resetDropdownWilayah(selKota, '- Pilih Kabupaten / Kota -');
+        resetDropdownWilayah(selKec, '- Pilih Kecamatan -');
+        resetDropdownWilayah(selKel, '- Pilih Kelurahan / Desa -');
         if (provId) muatDropdownWilayah(selKota, 'kota', provId);
       } else if (tingkat === 'kota') {
         const kotaId = selKota.options.item(selKota.selectedIndex)?.dataset.id || '';
-        selKec.innerHTML = '<option value="">- Pilih Kecamatan -</option>';
-        selKel.innerHTML = '<option value="">- Pilih Kelurahan / Desa -</option>';
+        resetDropdownWilayah(selKec, '- Pilih Kecamatan -');
+        resetDropdownWilayah(selKel, '- Pilih Kelurahan / Desa -');
         if (kotaId) muatDropdownWilayah(selKec, 'kecamatan', kotaId);
       } else if (tingkat === 'kecamatan') {
         const kecId = selKec.options.item(selKec.selectedIndex)?.dataset.id || '';
-        selKel.innerHTML = '<option value="">- Pilih Kelurahan / Desa -</option>';
+        resetDropdownWilayah(selKel, '- Pilih Kelurahan / Desa -');
         if (kecId) muatDropdownWilayah(selKel, 'kelurahan', kecId);
       }
     }

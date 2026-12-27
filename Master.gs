@@ -2,6 +2,8 @@ function getPortalInitConfig() {
   const ss = getMasterSpreadsheet();
   const sheet = ss.getSheetByName('KonfigurasiPortal');
   const cfg = {
+    judulPortal: 'Portal Layanan Paguyuban Patra Grande',
+    subJudulPortal: 'Sistem Terpadu Kependudukan Warga Patra Grande',
     tabs: { form: true, ipl: true, lap: true, inv: true, pin: true, dash: true },
     denda: { nominal: 0, batasBulan: 0, tipe: 'FIX' },
     agamaList: ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya'],
@@ -16,11 +18,23 @@ function getPortalInitConfig() {
   if (!sheet || sheet.getLastRow() < 2) return cfg;
 
   const rawVals = sheet.getDataRange().getDisplayValues();
+  let adaKeyJudul = false;
+  let adaKeySubJudul = false;
+
   for (let i = 1; i < rawVals.length; i++) {
     const p = String(rawVals[i][0] || '').trim().toUpperCase();
     const v = String(rawVals[i][1] || '').trim();
     const vUpper = v.toUpperCase();
     if (!p) continue;
+
+    if (p === 'JUDUL_PORTAL') {
+      adaKeyJudul = true;
+      if (v) cfg.judulPortal = v;
+    }
+    if (p === 'SUBJUDUL_PORTAL') {
+      adaKeySubJudul = true;
+      if (v) cfg.subJudulPortal = v;
+    }
 
     const isNonaktif = (vUpper === 'NONAKTIF' || vUpper === 'NON AKTIF' || vUpper === 'TIDAK' || vUpper === 'FALSE' || vUpper === '0');
 
@@ -41,6 +55,13 @@ function getPortalInitConfig() {
       const arr = v.split(',').map(x => x.trim()).filter(Boolean);
       if (arr.length > 0) cfg.pekerjaanList = arr;
     }
+  }
+
+  if (!adaKeyJudul) {
+    sheet.appendRow(['JUDUL_PORTAL', cfg.judulPortal, 'Judul utama header portal']);
+  }
+  if (!adaKeySubJudul) {
+    sheet.appendRow(['SUBJUDUL_PORTAL', cfg.subJudulPortal, 'Sub-judul header portal']);
   }
   return cfg;
 }
@@ -161,13 +182,11 @@ function getAllMasterPosIPLAdmin(authNik, authPin) {
   }));
   return { success: true, list: list };
 }
-
 function simpanMasterPosIPLAdmin(authNik, authPin, posObj) {
   const auth = verifikasiAdmin(authNik, authPin);
   if (!auth.valid || (!auth.canIpl && !auth.isSuper)) {
     return { success: false, message: 'Akses ditolak! Khusus pengurus berakses IPL atau Super Admin.' };
   }
-
   try {
     const sheet = getSheetMasterPosIPL_();
     const namaPos = String(posObj.namaPos || '').trim();
@@ -176,13 +195,10 @@ function simpanMasterPosIPLAdmin(authNik, authPin, posObj) {
     const tipe = String(posObj.periodeBerlaku || 'RUTIN').trim().toUpperCase();
     const statusAktif = String(posObj.statusAktif || 'YA').trim().toUpperCase();
     const rowNum = parseInt(posObj.rowNum || '-1', 10);
-
     if (!namaPos) return { success: false, message: 'Nama Pos IPL wajib diisi.' };
-
     let pMulai = String(posObj.periodeMulai || '').trim();
     let pSelesai = String(posObj.periodeSelesai || '').trim();
     let pBerlakuFinal = tipe;
-
     if (tipe === 'INSIDENTIL') {
       if (!/^\d{2}\/\d{4}$/.test(pMulai)) {
         return { success: false, message: 'Untuk Iuran Insidentil, Periode Target (MM/YYYY) wajib diisi.' };
@@ -198,7 +214,6 @@ function simpanMasterPosIPLAdmin(authNik, authPin, posObj) {
       if (!/^\d{2}\/\d{4}$/.test(pMulai)) pMulai = '01/2020';
       if (!/^\d{2}\/\d{4}$/.test(pSelesai)) pSelesai = '12/2099';
     }
-
     if (rowNum === -1 && pBerlakuFinal === 'RUTIN' && pMulai !== '01/2020') {
       const existingRows = bacaTabelByHeader(sheet);
       const sebelumMulai = tambahBulanPeriode_(pMulai, -1);
@@ -213,30 +228,27 @@ function simpanMasterPosIPLAdmin(authNik, authPin, posObj) {
         }
       });
     }
-
     simpanBarisByHeader(sheet, rowNum > 0 ? rowNum : -1, {
       Nama_Pos: namaPos,
       Nominal_Default: nominal,
-      Sasaran_Hunian: scope,Sasaran_Rumah: scope,
+      Sasaran_Hunian: scope,
+      Sasaran_Rumah: scope,
       Periode_Berlaku: "'" + pBerlakuFinal,
       Status_Aktif: statusAktif,
       Periode_Mulai: "'" + pMulai,
       Periode_Selesai: "'" + pSelesai
     });
-
     catatLogIPL(auth.nik, auth.nama, `Pengurus (${auth.role})`, rowNum > 0 ? 'Ubah Master Pos IPL' : 'Tambah Master Pos IPL', namaPos, `${pBerlakuFinal} • Rp ${nominal.toLocaleString('id-ID')} (${pMulai} s/d ${pSelesai})`);
     return { success: true, message: `Pos IPL "${namaPos}" berhasil disimpan ke MASTER_SKEMA!` };
   } catch (e) {
     return { success: false, message: 'Gagal menyimpan Pos IPL: ' + e.toString() };
   }
 }
-
 function parseKodeHakAkses_(kodeStr) {
   const tokens = String(kodeStr || '')
     .split(',')
     .map(t => t.trim().toUpperCase())
     .filter(Boolean);
-
   const isSuper = tokens.includes('SUPER_ADMIN') || tokens.includes('SUPER');
   const canIpl = isSuper || tokens.includes('IPL');
   const canBantuIpl = isSuper || tokens.includes('BANTU_IPL');
@@ -246,7 +258,6 @@ function parseKodeHakAkses_(kodeStr) {
   const canInventaris = isSuper || tokens.includes('INVENTARIS') || tokens.includes('SARANA');
   const canRekapBalita = isSuper || canWarga || canDokumenWarga || tokens.includes('REKAP_BALITA') || tokens.includes('SOSIAL_KESEHATAN');
   const canRekapLansia = isSuper || canWarga || canDokumenWarga || tokens.includes('REKAP_LANSIA') || tokens.includes('SOSIAL_KESEHATAN');
-
   const bidangList = [];
   if (isSuper || tokens.includes('LAP_ALL') || tokens.includes('ALL')) {
     bidangList.push('ALL');
@@ -256,7 +267,6 @@ function parseKodeHakAkses_(kodeStr) {
       bidangList.push(tok.slice(4));
     }
   });
-
   return {
     isSuper: isSuper,
     canIpl: canIpl,
@@ -270,7 +280,6 @@ function parseKodeHakAkses_(kodeStr) {
     bidangLaporan: bidangList.length > 0 ? bidangList.join(', ') : 'NONE'
   };
 }
-
 function getMasterRoleAdminData() {
   const sheet = getMasterSpreadsheet().getSheetByName('MasterRoleAdmin');
   if (!sheet) {
@@ -309,10 +318,8 @@ function getWilayahIndonesia(tingkat, parentId) {
     const cacheKey = `WIL_DB_${tingkat}_${cleanParent}`;
     const cached = cache.get(cacheKey);
     if (cached) return JSON.parse(cached);
-
     const idSheetWilayah = getAppConfig().WILAYAH_SHEET_ID || '1rgn9rgfMtfcZm3KnCNslabu4ludWcDKhwp8LSlvQ1Dg';
     if (!idSheetWilayah) return [];
-
     const ssWil = SpreadsheetApp.openById(idSheetWilayah);
     let namaTab = '';
     if (tingkat === 'provinsi') namaTab = 'Provinsi';
@@ -320,17 +327,13 @@ function getWilayahIndonesia(tingkat, parentId) {
     else if (tingkat === 'kecamatan') namaTab = 'Kecamatan';
     else if (tingkat === 'kelurahan') namaTab = 'Kelurahan';
     else return [];
-
     const sheet = ssWil.getSheetByName(namaTab);
     if (!sheet) return [];
-
     const data = sheet.getDataRange().getDisplayValues();
     const hasil = [];
-
     for (let i = 1; i < data.length; i++) {
       const id = String(data[i][0] || '').trim();
       if (!id) continue;
-
       if (tingkat === 'provinsi') {
         const nama = String(data[i][1] || '').trim();
         if (nama) hasil.push({ id: id, name: nama });
@@ -342,7 +345,6 @@ function getWilayahIndonesia(tingkat, parentId) {
         }
       }
     }
-
     if (hasil.length > 0) {
       cache.put(cacheKey, JSON.stringify(hasil), 21600);
     }
@@ -352,20 +354,17 @@ function getWilayahIndonesia(tingkat, parentId) {
     return [];
   }
 }
-
 function sinkronisasiMasterWilayahBulanan() {
   const idSheetWilayah = getAppConfig().WILAYAH_SHEET_ID || '1rgn9rgfMtfcZm3KnCNslabu4ludWcDKhwp8LSlvQ1Dg';
   if (!idSheetWilayah) {
     throw new Error("Kunci 'WILAYAH_SHEET_ID' belum diisi di tab Konfigurasi!");
   }
-
   const ssWil = SpreadsheetApp.openById(idSheetWilayah);
   const baseHost = ['https://', 'raw.', 'githubusercontent', '.com/'].join('');
   const urls = [
     baseHost + 'cahyadsn/wilayah/master/db/wilayah.csv',
     baseHost + 'kodewilayah/permendagri-72-2019/main/dist/base.csv'
   ];
-
   let csvText = '';
   for (let i = 0; i < urls.length; i++) {
     try {
@@ -379,26 +378,21 @@ function sinkronisasiMasterWilayahBulanan() {
       }
     } catch (e) {}
   }
-
   if (!csvText) {
     throw new Error('Gagal mengunduh sumber data wilayah dari semua alamat cadangan.');
   }
-
   const lines = csvText.split(/\r?\n/);
   const listProv = [['ID', 'Nama']];
   const listKota = [['ID', 'Parent_ID', 'Nama']];
   const listKec = [['ID', 'Parent_ID', 'Nama']];
   const listKel = [['ID', 'Parent_ID', 'Nama']];
-
   lines.forEach(line => {
     if (!line.trim()) return;
     const commaIdx = line.indexOf(',');
     if (commaIdx === -1) return;
-
     const kode = line.substring(0, commaIdx).trim().replace(/\./g, '');
     const nama = line.substring(commaIdx + 1).trim().replace(/^"|"$/g, '').toUpperCase();
     if (!kode || !nama) return;
-
     if (kode.length === 2) {
       listProv.push(["'" + kode, nama]);
     } else if (kode.length === 4) {
@@ -409,15 +403,12 @@ function sinkronisasiMasterWilayahBulanan() {
       listKel.push(["'" + kode, "'" + kode.substring(0, 6), nama]);
     }
   });
-
   tulisTabWilayah_(ssWil, 'Provinsi', listProv);
   tulisTabWilayah_(ssWil, 'Kota', listKota);
   tulisTabWilayah_(ssWil, 'Kecamatan', listKec);
   tulisTabWilayah_(ssWil, 'Kelurahan', listKel);
-
   Logger.log(`Selesai! Provinsi: ${listProv.length - 1}, Kota: ${listKota.length - 1}, Kec: ${listKec.length - 1}, Kel: ${listKel.length - 1}`);
 }
-
 function tulisTabWilayah_(ss, namaTab, rows) {
   let sheet = ss.getSheetByName(namaTab);
   if (!sheet) sheet = ss.insertSheet(namaTab);
