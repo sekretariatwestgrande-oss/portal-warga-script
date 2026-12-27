@@ -298,7 +298,7 @@ function simpanPembayaranIPL(iplData) {
     const ketWargaFinal = `${tagJenis}${ketAsli ? ' ' + ketAsli : ''}${isAdminBantuIpl ? ` [Diinput Pengurus: ${adminCheck.nama}]` : ''}`;
     const ssIpl = getIplSpreadsheet();
     const sheetIpl = getOrCreateIplSheet(ssIpl);
-    const idTrx = 'IPL-' + Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyyMMddHHmmss");
+    const idTrx = buatKodeUnikTransaksi_('IPL');
     let fileUrl = '-';
     if (hasFile) {
       const folder = DriveApp.getFolderById(getAppConfig().IPL_FOLDER_ID);

@@ -462,6 +462,65 @@
     }).simpanPeminjamanInventaris(pinjamData);
   });
 
+  let sisaStokInvLive = null;
+
+  function cekStokInventarisLive() {
+    const barang = document.getElementById('invBarang')?.value || '';
+    const tglMulai = document.getElementById('invTglMulai')?.value.trim() || '';
+    const tglSelesai = document.getElementById('invTglSelesai')?.value.trim() || '';
+    const box = document.getElementById('invStokInfoBox');
+    const inpJml = document.getElementById('invJumlah');
+    if (!box) return;
+
+    sisaStokInvLive = null;
+    if (inpJml) inpJml.removeAttribute('max');
+
+    if (!barang || tglMulai.length < 10 || tglSelesai.length < 10) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    box.classList.remove('hidden');
+    box.style.background = '#e7f1ff';
+    box.style.borderColor = '#b6d4fe';
+    box.style.color = '#084298';
+    box.textContent = '⏳ Memeriksa ketersediaan stok pada tanggal tersebut...';
+
+    google.script.run.withSuccessHandler(function(res) {
+      if (!res || !res.success) {
+        box.style.background = '#fff3cd';
+        box.style.borderColor = '#ffecb5';
+        box.style.color = '#664d03';
+        box.textContent = '⚠️ ' + (res ? res.message : 'Gagal memeriksa stok.');
+        return;
+      }
+
+      sisaStokInvLive = Number(res.sisaTersedia || 0);
+      if (inpJml && sisaStokInvLive > 0) inpJml.max = String(sisaStokInvLive);
+
+      if (sisaStokInvLive <= 0) {
+        box.style.background = '#f8d7da';
+        box.style.borderColor = '#f5c2c7';
+        box.style.color = '#842029';
+        box.innerHTML = '❌ <strong>Stok Habis pada tanggal ini!</strong> (Total aset: ' + res.kapasitasTotal + ' unit • Sudah dipinjam/dibooking: ' + res.terpakaiBentrok + ' unit). Silakan pilih tanggal lain.';
+      } else {
+        box.style.background = '#d1e7dd';
+        box.style.borderColor = '#badbcc';
+        box.style.color = '#0f5132';
+        box.innerHTML = '✅ <strong>Tersedia ' + sisaStokInvLive + ' unit</strong> untuk tanggal ' + tglMulai + ' s/d ' + tglSelesai + ' (Total aset: ' + res.kapasitasTotal + ' • Terpakai: ' + res.terpakaiBentrok + ').';
+      }
+      validasiBatasJumlahPinjam();
+    }).cekKetersediaanStokInventaris(barang, tglMulai, tglSelesai);
+  }
+
+  function validasiBatasJumlahPinjam() {
+    const inpJml = document.getElementById('invJumlah');
+    const btn = document.getElementById('btnSubmitInv');
+    if (!inpJml || sisaStokInvLive === null) return;
+    const val = parseInt(inpJml.value || '0', 10) || 0;
+    if (btn) btn.disabled = (sisaStokInvLive <= 0 || val > sisaStokInvLive || val <= 0);
+  }
+
   function muatRiwayatInvWarga() {
     if (!sesiPortalAktif) return;
     const nikCek = document.getElementById('cekInvNik')?.value.trim() || sesiPortalAktif.nik;
@@ -475,28 +534,62 @@
 
       if (!res || !res.success || !res.list || res.list.length === 0) {
         const tr = document.createElement('tr');
-        const td = document.createElement('td'); td.colSpan = 6; td.style.textAlign = 'center';
+        const td = document.createElement('td'); td.colSpan = 7; td.style.textAlign = 'center';
         td.textContent = 'Belum ada riwayat peminjaman inventaris.';
         tr.appendChild(td); tbody.appendChild(tr); return;
       }
+
       res.list.forEach(item => {
         const tr = document.createElement('tr');
         [
-          `${item.idPinjam} (${item.waktu})`,
-          `${item.barang} (${item.jumlah} unit)`,
-          `${item.tglMulai} s/d ${item.tglSelesai}`,
+          item.idPinjam + ' (' + item.waktu + ')',
+          item.barang + ' (' + item.jumlah + ' unit)',
+          item.tglMulai + ' s/d ' + item.tglSelesai,
           item.keperluan
         ].forEach(v => {
           const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
         });
+
         const tdSt = document.createElement('td');
         const sp = document.createElement('span');
-        sp.className = 'badge ' + (item.status === 'Sudah Dikembalikan' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
+        const isMerah = (item.status === 'Ditolak' || item.status === 'Dibatalkan Peminjam');
+        sp.className = 'badge ' + (item.status === 'Sudah Dikembalikan' ? 'bg-ok' : (isMerah ? 'bg-no' : 'bg-wait'));
         sp.textContent = item.status; tdSt.appendChild(sp);
         tr.appendChild(tdSt);
 
         const tdCat = document.createElement('td'); tdCat.textContent = item.catatan || '-';
-        tr.appendChild(tdCat); tbody.appendChild(tr);
+        tr.appendChild(tdCat);
+
+        const tdAksi = document.createElement('td');
+        if (item.status === 'Menunggu Persetujuan') {
+          const btnBatal = document.createElement('button');
+          btnBatal.type = 'button';
+          btnBatal.className = 'btn btn-red btn-sm';
+          btnBatal.textContent = 'Batal Pinjam';
+          btnBatal.onclick = function() {
+            tampilkanInputModal(
+              'Batalkan Peminjaman Inventaris',
+              'Masukkan alasan pembatalan untuk pengajuan ' + item.idPinjam + ' (' + item.barang + '):',
+              'Contoh: Acara ditunda / batal dipakai',
+              false,
+              function(alasan) {
+                google.script.run.withSuccessHandler(function(r) {
+                  alert(r.message);
+                  if (r.success) {
+                    muatRiwayatInvWarga();
+                    if (typeof cekStokInventarisLive === 'function') cekStokInventarisLive();
+                  }
+                }).batalkanPeminjamanInventarisWarga(nikCek, pinCek, item.idPinjam, alasan);
+              }
+            );
+          };
+          tdAksi.appendChild(btnBatal);
+        } else {
+          tdAksi.textContent = '-';
+        }
+        tr.appendChild(tdAksi);
+
+        tbody.appendChild(tr);
       });
     }).getRiwayatPeminjamanWarga(nikCek, pinCek);
   }

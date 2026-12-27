@@ -54,8 +54,16 @@ function getAppConfig() {
   return cfg;
 }
 
+function buatKodeUnikTransaksi_(prefix, dateObjOpt) {
+  const dt = dateObjOpt || new Date();
+  const tsPart = Utilities.formatDate(dt, "Asia/Jakarta", "yyyyMMddHHmmss");
+  const randPart = String(Math.floor(100 + Math.random() * 900));
+  return String(prefix || 'TRX').toUpperCase() + '-' + tsPart + '-' + randPart;
+}
+
 function getMasterSpreadsheet() {
-  const id = getAppConfig().MASTER_SKEMA_ID;
+  const cfg = getAppConfig();
+  const id = cfg.MASTER_KONFIG_ID || cfg.MASTER_SKEMA_ID;
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
 }
 

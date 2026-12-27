@@ -282,12 +282,13 @@ function aktivasiPinAnggotaTerdaftar(nikAnggota, nomorKKUtama, noHpPribadi, pinB
 }
 
 function updateKolomPinDiSheetPin_(sheetPin, rowObj, pinBaruStr, timestampStr) {
-  const headers = sheetPin.getRange(1, 1, 1, sheetPin.getLastColumn()).getDisplayValues().map(h => String(h || '').trim());
+  const headers = sheetPin.getRange(1, 1, 1, sheetPin.getLastColumn()).getDisplayValues()[0].map(h => String(h || '').trim());
   const namaKolomPin = headers.find(h => h.toUpperCase() === 'PIN' || h.toUpperCase() === 'PIN_WARGA' || h.toUpperCase() === 'PIN_KEAMANAN') || 'PIN';
   const payloadUpdate = { Terakhir_Diubah: timestampStr };
   payloadUpdate[namaKolomPin] = "'" + pinBaruStr;
   simpanBarisByHeader(sheetPin, rowObj._rowNum, payloadUpdate);
 }
+
 function kumpulkanIdentitasTerkaitRumah_(nikUtama, hpUtama) {
   const setId = new Set();
   if (nikUtama) setId.add(String(nikUtama).trim());

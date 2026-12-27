@@ -280,7 +280,175 @@
           </table>
         </div>
       </div>
+      <div id="secMasterInventarisAdmin" class="hidden" style="margin-top:20px; border-top:2px solid #dee2e6; padding-top:14px;">
+        <div class="sec-title" style="margin-top:0;">
+          <span>📦 Pengaturan Master Barang &amp; Stok Inventaris Paguyuban</span>
+          <button type="button" class="btn btn-blue btn-sm" onclick="muatMasterInventarisDashboard()">🔄 Muat Daftar Barang</button>
+        </div>
+        <div class="auth-box" style="background:#f8f9fa;">
+          <input type="hidden" id="invMasterEditRowNum" value="-1">
+          <div class="row">
+            <div class="col">
+              <label>Kode Barang (Opsional)</label>
+              <input type="text" id="invMasterKodeInput" placeholder="Otomatis (mis. BRG-001)">
+            </div>
+            <div class="col" style="flex:2;">
+              <label>Nama Barang Inventaris *</label>
+              <input type="text" id="invMasterNamaInput" placeholder="Contoh: Tenda Lipat 3x3m / Kursi Plastik">
+            </div>
+            <div class="col">
+              <label>Stok Awal / Total Aset *</label>
+              <input type="number" id="invMasterStokAwalInput" min="0" placeholder="Jumlah aset asli">
+            </div>
+            <div class="col">
+              <label>Kondisi / Keterangan</label>
+              <input type="text" id="invMasterKetInput" placeholder="Contoh: Kondisi Baik">
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <small class="hint">Sisa stok siap pakai (Stok_Total) otomatis dihitung dari Stok Awal dikurangi unit yang sedang dipinjam.</small>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-sm" style="background:#e9ecef; color:#212529;" onclick="resetFormMasterInventaris()">Reset</button>
+              <button type="button" class="btn btn-green btn-sm" id="btnSimpanMasterInv" onclick="submitMasterInventarisAdmin()">Simpan Barang Inventaris</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Nama Barang</th>
+                <th>Stok Awal</th>
+                <th>Dipinjam</th>
+                <th>Tersedia</th>
+                <th>Keterangan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyMasterInvAdmin"></tbody>
+          </table>
+        </div>
+      </div>
+      <div id="secMasterBlokAdmin" class="hidden" style="margin-top:20px; border-top:2px solid #dee2e6; padding-top:14px;">
+        <div class="sec-title" style="margin-top:0;">
+          <span>🏘️ Pengaturan Master Blok &amp; Rentang Nomor Rumah</span>
+          <button type="button" class="btn btn-blue btn-sm" onclick="muatMasterBlokDashboard()">🔄 Muat Daftar Blok</button>
+        </div>
+        <div class="auth-box" style="background:#f8f9fa;">
+          <input type="hidden" id="blokMasterEditRowNum" value="-1">
+          <div class="row">
+            <div class="col">
+              <label>Kode / Nama Blok *</label>
+              <input type="text" id="blokMasterNamaInput" maxlength="10" placeholder="Contoh: A, B1, C2">
+            </div>
+            <div class="col">
+              <label>Nomor Rumah Awal (Min) *</label>
+              <input type="number" id="blokMasterMinInput" min="1" value="1">
+            </div>
+            <div class="col">
+              <label>Nomor Rumah Akhir (Max) *</label>
+              <input type="number" id="blokMasterMaxInput" min="1" value="50">
+            </div>
+            <div class="col" style="flex:2;">
+              <label>Keterangan (Opsional)</label>
+              <input type="text" id="blokMasterKetInput" placeholder="Contoh: Blok A Tahap 1">
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <small class="hint">Rentang nomor rumah menentukan pilihan dropdown nomor rumah di seluruh formulir portal.</small>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-sm" style="background:#e9ecef; color:#212529;" onclick="resetFormMasterBlok()">Reset</button>
+              <button type="button" class="btn btn-green btn-sm" id="btnSimpanMasterBlok" onclick="submitMasterBlokAdmin()">Simpan Master Blok</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Blok</th>
+                <th>Nomor Awal</th>
+                <th>Nomor Akhir</th>
+                <th>Keterangan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyMasterBlokAdmin"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PENGATURAN DENDA KETERLAMBATAN IPL -->
+      <div id="secSettingDendaIplAdmin" class="hidden" style="margin-top:20px; border-top:2px solid #dee2e6; padding-top:14px;">
+        <div class="sec-title" style="margin-top:0;">
+          <span>⏱️ Pengaturan Besaran &amp; Limit Denda Keterlambatan IPL</span>
+          <button type="button" class="btn btn-blue btn-sm" onclick="muatPengaturanDendaIplDashboard()">🔄 Muat Aturan Denda</button>
+        </div>
+        <div class="auth-box" style="background:#f8f9fa;">
+          <div class="row">
+            <div class="col">
+              <label>Besaran Denda (Rp) *</label>
+              <input type="text" inputmode="numeric" id="dendaIplNominalInput" class="num-only" placeholder="0 (Isi 0 jika bebas denda)">
+            </div>
+            <div class="col">
+              <label>Limit Toleransi Tunggakan (Bulan) *</label>
+              <input type="number" id="dendaIplBatasBulanInput" min="0" max="24" placeholder="Contoh: 1 (kena denda jika telat > 1 bln)">
+            </div>
+            <div class="col">
+              <label>Tipe Perhitungan Denda *</label>
+              <select id="dendaIplTipeSelect">
+                <option value="FIX">FIX (Nominal Tetap Sekali Denda)</option>
+                <option value="PER_BULAN">PER_BULAN (Dikalikan Jumlah Bulan Telat)</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <small class="hint">Contoh: Jika Limit = 1 bulan, keterlambatan 1 bulan masih bebas denda; baru dikenakan denda mulai keterlambatan &gt; 1 bulan.</small>
+            <button type="button" class="btn btn-green btn-sm" id="btnSimpanDendaIpl" onclick="submitPengaturanDendaIplAdmin()">Simpan Aturan Denda</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PENGATURAN KATEGORI ADUAN WARGA -->
+      <div id="secMasterLaporanAdmin" class="hidden" style="margin-top:20px; border-top:2px solid #dee2e6; padding-top:14px;">
+        <div class="sec-title" style="margin-top:0;">
+          <span>📢 Pengaturan Kategori Aduan &amp; Bidang Penanggung Jawab</span>
+          <button type="button" class="btn btn-blue btn-sm" onclick="muatMasterLaporanDashboard()">🔄 Muat Kategori</button>
+        </div>
+        <div class="auth-box" style="background:#f8f9fa;">
+          <input type="hidden" id="lapMasterEditRowNum" value="-1">
+          <div style="margin-bottom:10px;">
+            <label>Nama Kategori Laporan / Aduan *</label>
+            <input type="text" id="lapMasterJenisInput" placeholder="Contoh: Keamanan & Ketertiban / Kebersihan / Fasilitas Umum">
+          </div>
+          <div style="margin-bottom:10px;">
+            <label>Pilih Bidang Penanggung Jawab (Dapat dicentang lebih dari satu) *</label>
+            <div id="lapMasterBidangContainer" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <small class="hint">Daftar bidang otomatis diambil dari kode hak akses <code>LAP_*</code> pada MasterRoleAdmin.</small>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-sm" style="background:#e9ecef; color:#212529;" onclick="resetFormMasterLaporan()">Reset</button>
+              <button type="button" class="btn btn-green btn-sm" id="btnSimpanMasterLap" onclick="submitMasterLaporanAdmin()">Simpan Kategori</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kategori Laporan</th>
+                <th>Bidang Penanggung Jawab</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyMasterLapAdmin"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
+
     <!-- SUB-PANE 6: KELOLA PENGURUS (KHUSUS SUPER ADMIN) -->
     <div id="subDashPaneAdmin" class="dash-sub-pane hidden">
       <div id="secKelolaAdmin" class="hidden">
@@ -290,11 +458,11 @@
           <div class="row">
             <div class="col">
               <label>NIK Pengurus (16 Digit) *</label>
-              <input type="text" inputmode="numeric" id="admFormNik" maxlength="16" placeholder="16 digit NIK">
+              <input type="text" inputmode="numeric" id="admFormNik" maxlength="16" placeholder="16 digit NIK" oninput="cekOtomatisPinCalonAdmin()">
             </div>
             <div class="col">
               <label>Nomor HP (08...) *</label>
-              <input type="tel" inputmode="numeric" id="admFormHp" maxlength="13" placeholder="08xxxxxxxxxx">
+              <input type="tel" inputmode="numeric" id="admFormHp" maxlength="13" placeholder="08xxxxxxxxxx" oninput="cekOtomatisPinCalonAdmin()">
             </div>
             <div class="col">
               <label>Nama Lengkap Pengurus *</label>
@@ -307,8 +475,9 @@
               <input type="text" id="admFormJabatan" placeholder="Contoh: Ketua Paguyuban / Bendahara">
             </div>
             <div class="col">
-              <label>PIN Keamanan (6 Digit Angka) *</label>
-              <input type="text" inputmode="numeric" id="admFormPin" maxlength="6" placeholder="6 digit PIN">
+              <label id="lblAdmFormPin">PIN Keamanan (6 Digit Angka) *</label>
+              <input type="text" inputmode="numeric" id="admFormPin" maxlength="6" placeholder="6 digit PIN awal">
+              <small class="hint" id="hintAdmFormPin" style="display:block; margin-top:3px;">Wajib 6 digit angka jika belum terdaftar sebagai warga.</small>
             </div>
             <div class="col">
               <label>Status Akun</label>

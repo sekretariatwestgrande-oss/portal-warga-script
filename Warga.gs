@@ -402,7 +402,7 @@ function prosesDataWarga(formData) {
         return { success: false, message: `Sudah ada pengajuan data untuk Blok ${blok}-${noRumahPad} (${adaPending['ID_Pengajuan']}) yang sedang menunggu verifikasi Admin Kependudukan.` };
       }
       const now = new Date();
-      const idAjuan = 'WRG-' + Utilities.formatDate(now, "Asia/Jakarta", "yyyyMMddHHmmss");
+      const idAjuan = buatKodeUnikTransaksi_('WRG', now);
       const ts = Utilities.formatDate(now, "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
       const ringkasan = formData.isRestrictedMember
         ? `Update Data Diri Penghuni (${namaPelaku})`

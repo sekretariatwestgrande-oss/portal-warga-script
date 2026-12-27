@@ -71,8 +71,8 @@ function getMasterBlokData() {
   if (!sheet) return [];
   return bacaTabelByHeader(sheet).filter(r => r['Blok']).map(r => ({
     blok: String(r['Blok']).trim().toUpperCase(),
-    min: parseInt(r['No_Min'] || '1', 10) || 1,
-    max: parseInt(r['No_Max'] || '50', 10) || 50
+    min: parseInt(r['Nomor_Awal'] || r['No_Min'] || '1', 10) || 1,
+    max: parseInt(r['Nomor_Akhir'] || r['No_Max'] || '50', 10) || 50
   }));
 }
 
@@ -94,15 +94,44 @@ function getMasterLaporanData() {
   }));
 }
 
+function ensureKolomMasterInventaris_(sheet) {
+  if (!sheet) return;
+  if (sheet.getLastColumn() === 0) {
+    sheet.appendRow(['Kode_Barang', 'Nama_Barang', 'Stok_Awal', 'Stok_Dipinjam', 'Stok_Total', 'Keterangan']);
+    sheet.getRange(1, 1, 1, 6).setFontWeight('bold');
+    return;
+  }
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(h => String(h || '').trim());
+  const kolomWajib = ['Stok_Awal', 'Stok_Dipinjam', 'Stok_Total'];
+  kolomWajib.forEach(kol => {
+    if (!headers.includes(kol)) {
+      const nextCol = sheet.getLastColumn() + 1;
+      sheet.getRange(1, nextCol).setValue(kol).setFontWeight('bold');
+    }
+  });
+}
+
 function getMasterInventarisData() {
   const sheet = getMasterSpreadsheet().getSheetByName('MasterInventaris');
   if (!sheet) return [];
-  return bacaTabelByHeader(sheet).filter(r => r['Nama_Barang']).map(r => ({
-    kode: r['Kode_Barang'] || '',
-    nama: r['Nama_Barang'],
-    stok: parseInt(r['Stok_Total'] || '1', 10) || 1,
-    ket: r['Keterangan'] || 'Tersedia'
-  }));
+  ensureKolomMasterInventaris_(sheet);
+  return bacaTabelByHeader(sheet).filter(r => r['Nama_Barang']).map(r => {
+    const stokTotal = parseInt(String(r['Stok_Total'] || '0').replace(/\D/g, ''), 10) || 0;
+    const stokDipinjam = parseInt(String(r['Stok_Dipinjam'] || '0').replace(/\D/g, ''), 10) || 0;
+    const stokAwalRaw = String(r['Stok_Awal'] || '').trim();
+    const stokAwal = stokAwalRaw !== ''
+      ? (parseInt(stokAwalRaw.replace(/\D/g, ''), 10) || 0)
+      : (stokTotal + stokDipinjam);
+
+    return {
+      kode: r['Kode_Barang'] || '',
+      nama: r['Nama_Barang'],
+      stokAwal: stokAwal,
+      stokDipinjam: stokDipinjam,
+      stok: stokTotal,
+      ket: r['Keterangan'] || 'Tersedia'
+    };
+  });
 }
 
 function parsePeriodeToInt_(mmYyyyStr, defaultVal) {
@@ -417,4 +446,439 @@ function tulisTabWilayah_(ss, namaTab, rows) {
     sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
     sheet.getRange(1, 1, 1, rows[0].length).setFontWeight('bold').setBackground('#e5e7eb');
   }
+}
+
+function getAllMasterInventarisAdmin(authNik, authPin) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canInventaris)) {
+    return { success: false, message: 'Akses ditolak! Khusus Bidang Sarana / Inventaris atau Super Admin.' };
+  }
+  const ss = getMasterSpreadsheet();
+  let sheet = ss.getSheetByName('MasterInventaris');
+  if (!sheet) sheet = ss.insertSheet('MasterInventaris');
+  ensureKolomMasterInventaris_(sheet);
+
+  const list = bacaTabelByHeader(sheet)
+    .filter(r => r['Nama_Barang'])
+    .map(r => {
+      const stokTotal = parseInt(String(r['Stok_Total'] || '0').replace(/\D/g, ''), 10) || 0;
+      const stokDipinjam = parseInt(String(r['Stok_Dipinjam'] || '0').replace(/\D/g, ''), 10) || 0;
+      const stokAwalRaw = String(r['Stok_Awal'] || '').trim();
+      const stokAwal = stokAwalRaw !== '' ? (parseInt(stokAwalRaw.replace(/\D/g, ''), 10) || 0) : (stokTotal + stokDipinjam);
+
+      return {
+        rowNum: r._rowNum,
+        kode: String(r['Kode_Barang'] || '').trim(),
+        nama: String(r['Nama_Barang'] || '').trim(),
+        stokAwal: stokAwal,
+        stokDipinjam: stokDipinjam,
+        stokTotal: stokTotal,
+        ket: String(r['Keterangan'] || 'Tersedia').trim()
+      };
+    });
+
+  return { success: true, list: list };
+}
+
+function simpanMasterInventarisAdmin(authNik, authPin, invObj) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canInventaris)) {
+    return { success: false, message: 'Akses ditolak! Khusus Bidang Sarana / Inventaris atau Super Admin.' };
+  }
+  try {
+    const ss = getMasterSpreadsheet();
+    let sheet = ss.getSheetByName('MasterInventaris');
+    if (!sheet) sheet = ss.insertSheet('MasterInventaris');
+    ensureKolomMasterInventaris_(sheet);
+
+    const rowNum = parseInt(invObj.rowNum || '-1', 10);
+    const kode = String(invObj.kode || '').trim().toUpperCase();
+    const nama = String(invObj.nama || '').trim();
+    const stokAwal = Math.max(0, parseInt(String(invObj.stokAwal || '0').replace(/\D/g, ''), 10) || 0);
+    const ket = String(invObj.ket || 'Tersedia').trim() || 'Tersedia';
+
+    if (!nama) return { success: false, message: 'Nama Barang Inventaris wajib diisi.' };
+
+    const existingRows = bacaTabelByHeader(sheet);
+    const duplikat = existingRows.find(r =>
+      String(r['Nama_Barang'] || '').trim().toLowerCase() === nama.toLowerCase() &&
+      r._rowNum !== rowNum
+    );
+    if (duplikat) {
+      return { success: false, message: 'Barang "' + nama + '" sudah terdaftar di MasterInventaris. Gunakan tombol Edit pada baris barang tersebut.' };
+    }
+
+    let stokDipinjam = 0;
+    if (rowNum > 1) {
+      const rowLama = existingRows.find(r => r._rowNum === rowNum);
+      if (rowLama) {
+        stokDipinjam = parseInt(String(rowLama['Stok_Dipinjam'] || '0').replace(/\D/g, ''), 10) || 0;
+      }
+    }
+
+    if (stokAwal < stokDipinjam) {
+      return {
+        success: false,
+        message: 'Stok Awal (' + stokAwal + ') tidak boleh lebih kecil dari jumlah unit yang sedang dipinjam saat ini (' + stokDipinjam + ' unit).'
+      };
+    }
+
+    const stokTotalBaru = Math.max(0, stokAwal - stokDipinjam);
+    const kodeFinal = kode || ('BRG-' + String(existingRows.length + 1).padStart(3, '0'));
+
+    simpanBarisByHeader(sheet, rowNum > 1 ? rowNum : -1, {
+      Kode_Barang: "'" + kodeFinal,
+      Nama_Barang: nama,
+      Stok_Awal: stokAwal,
+      Stok_Dipinjam: stokDipinjam,
+      Stok_Total: stokTotalBaru,
+      Keterangan: ket
+    });
+
+    catatLogPerubahan(auth.nik, auth.nama, 'Pengurus (' + auth.role + ')', rowNum > 1 ? 'Ubah Master Inventaris' : 'Tambah Master Inventaris', kodeFinal, nama + ' (Stok Awal: ' + stokAwal + ', Tersedia: ' + stokTotalBaru + ')');
+    return {
+      success: true,
+      message: 'Barang inventaris "' + nama + '" berhasil disimpan! (Total Aset: ' + stokAwal + ', Tersedia: ' + stokTotalBaru + ')'
+    };
+  } catch (e) {
+    return { success: false, message: 'Gagal menyimpan barang inventaris: ' + e.toString() };
+  }
+}
+
+function hapusMasterInventarisAdmin(authNik, authPin, rowNumTarget) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canInventaris)) {
+    return { success: false, message: 'Akses ditolak! Khusus Bidang Sarana / Inventaris atau Super Admin.' };
+  }
+  const rowNum = parseInt(rowNumTarget || '-1', 10);
+  if (rowNum <= 1) return { success: false, message: 'Baris barang tidak valid.' };
+
+  const ss = getMasterSpreadsheet();
+  const sheet = ss.getSheetByName('MasterInventaris');
+  if (!sheet) return { success: false, message: 'Tab MasterInventaris tidak ditemukan.' };
+
+  const found = bacaTabelByHeader(sheet).find(r => r._rowNum === rowNum);
+  if (!found) return { success: false, message: 'Data barang tidak ditemukan.' };
+
+  const sedangDipinjam = parseInt(String(found['Stok_Dipinjam'] || '0').replace(/\D/g, ''), 10) || 0;
+  if (sedangDipinjam > 0) {
+    return { success: false, message: 'Barang "' + found['Nama_Barang'] + '" tidak dapat dihapus karena masih ada ' + sedangDipinjam + ' unit yang sedang dipinjam.' };
+  }
+
+  const namaDihapus = found['Nama_Barang'] || '-';
+  sheet.deleteRow(rowNum);
+  catatLogPerubahan(auth.nik, auth.nama, 'Pengurus (' + auth.role + ')', 'Hapus Master Inventaris', namaDihapus, 'Menghapus barang inventaris ' + namaDihapus);
+  return { success: true, message: 'Barang inventaris "' + namaDihapus + '" berhasil dihapus.' };
+}
+
+function ensureKolomMasterBlok_(sheet) {
+  if (!sheet) return;
+  if (sheet.getLastColumn() === 0) {
+    sheet.appendRow(['Blok', 'Nomor_Awal', 'Nomor_Akhir', 'Keterangan']);
+    sheet.getRange(1, 1, 1, 4).setFontWeight('bold');
+  }
+}
+
+function getAllMasterBlokAdmin(authNik, authPin) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canWarga)) {
+    return { success: false, message: 'Akses ditolak! Khusus Admin Kependudukan atau Super Admin.' };
+  }
+  const ss = getMasterSpreadsheet();
+  let sheet = ss.getSheetByName('MasterBlok');
+  if (!sheet) sheet = ss.insertSheet('MasterBlok');
+  ensureKolomMasterBlok_(sheet);
+
+  const list = bacaTabelByHeader(sheet)
+    .filter(r => r['Blok'])
+    .map(r => ({
+      rowNum: r._rowNum,
+      blok: String(r['Blok'] || '').trim().toUpperCase(),
+      min: parseInt(r['Nomor_Awal'] || r['No_Min'] || '1', 10) || 1,
+      max: parseInt(r['Nomor_Akhir'] || r['No_Max'] || '1', 10) || 1,
+      ket: String(r['Keterangan'] || '').trim()
+    }))
+    .sort((a, b) => a.blok.localeCompare(b.blok));
+
+  return { success: true, list: list };
+}
+
+function simpanMasterBlokAdmin(authNik, authPin, blokObj) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canWarga)) {
+    return { success: false, message: 'Akses ditolak! Khusus Admin Kependudukan atau Super Admin.' };
+  }
+  try {
+    const ss = getMasterSpreadsheet();
+    let sheet = ss.getSheetByName('MasterBlok');
+    if (!sheet) sheet = ss.insertSheet('MasterBlok');
+    ensureKolomMasterBlok_(sheet);
+
+    const rowNum = parseInt(blokObj.rowNum || '-1', 10);
+    const blok = String(blokObj.blok || '').trim().toUpperCase();
+    const min = parseInt(String(blokObj.min || '1').replace(/\D/g, ''), 10) || 1;
+    const max = parseInt(String(blokObj.max || '1').replace(/\D/g, ''), 10) || 1;
+    const ket = String(blokObj.ket || '').trim();
+
+    if (!blok) return { success: false, message: 'Nama / Kode Blok wajib diisi (contoh: A, B1, C2).' };
+    if (min < 1 || max < min) {
+      return { success: false, message: 'Nomor Maksimal tidak boleh lebih kecil dari Nomor Minimal (minimal 1).' };
+    }
+
+    const existingRows = bacaTabelByHeader(sheet);
+    const duplikat = existingRows.find(r =>
+      String(r['Blok'] || '').trim().toUpperCase() === blok &&
+      r._rowNum !== rowNum
+    );
+    if (duplikat) {
+      return { success: false, message: 'Blok "' + blok + '" sudah terdaftar. Gunakan tombol Edit pada baris blok tersebut.' };
+    }
+
+    simpanBarisByHeader(sheet, rowNum > 1 ? rowNum : -1, {
+      Blok: blok,
+      Nomor_Awal: min,
+      Nomor_Akhir: max,
+      No_Min: min,
+      No_Max: max,
+      Keterangan: ket || ('Blok ' + blok + ' (No. ' + String(min).padStart(2, '0') + ' s/d ' + String(max).padStart(2, '0') + ')')
+    });
+
+    catatLogPerubahan(auth.nik, auth.nama, 'Pengurus (' + auth.role + ')', rowNum > 1 ? 'Ubah Master Blok' : 'Tambah Master Blok', blok, 'Blok ' + blok + ' (No. ' + min + ' s/d ' + max + ')');
+    return {
+      success: true,
+      message: 'Data Blok "' + blok + '" (No. ' + String(min).padStart(2, '0') + ' s/d ' + String(max).padStart(2, '0') + ') berhasil disimpan!'
+    };
+  } catch (e) {
+    return { success: false, message: 'Gagal menyimpan Master Blok: ' + e.toString() };
+  }
+}
+function hapusMasterBlokAdmin(authNik, authPin, rowNumTarget) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canWarga)) {
+    return { success: false, message: 'Akses ditolak! Khusus Admin Kependudukan atau Super Admin.' };
+  }
+  const rowNum = parseInt(rowNumTarget || '-1', 10);
+  if (rowNum <= 1) return { success: false, message: 'Baris blok tidak valid.' };
+
+  const ss = getMasterSpreadsheet();
+  const sheet = ss.getSheetByName('MasterBlok');
+  if (!sheet) return { success: false, message: 'Tab MasterBlok tidak ditemukan.' };
+
+  const found = bacaTabelByHeader(sheet).find(r => r._rowNum === rowNum);
+  if (!found) return { success: false, message: 'Data blok tidak ditemukan.' };
+
+  const namaBlok = String(found['Blok'] || '').trim().toUpperCase();
+
+  // Cegah penghapusan jika masih ada data warga aktif di blok tersebut
+  const ssWarga = getWargaSpreadsheet();
+  const sheetKK = ssWarga.getSheetByName(SHEET_KK);
+  if (sheetKK) {
+    const wargaDiBlok = bacaTabelByHeader(sheetKK).filter(k => String(k['Blok'] || '').trim().toUpperCase() === namaBlok);
+    if (wargaDiBlok.length > 0) {
+      return {
+        success: false,
+        message: 'Blok "' + namaBlok + '" tidak dapat dihapus karena masih memiliki ' + wargaDiBlok.length + ' unit KK/rumah terdaftar.'
+      };
+    }
+  }
+
+  sheet.deleteRow(rowNum);
+  catatLogPerubahan(auth.nik, auth.nama, 'Pengurus (' + auth.role + ')', 'Hapus Master Blok', namaBlok, 'Menghapus Blok ' + namaBlok);
+  return { success: true, message: 'Blok "' + namaBlok + '" berhasil dihapus dari MasterBlok.' };
+}
+
+// === PENGATURAN KATEGORI ADUAN WARGA (MasterLaporan) ===
+function getAllMasterLaporanAdmin(authNik, authPin) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || !auth.isSuper) {
+    return { success: false, message: 'Akses ditolak! Hanya Super Admin yang dapat mengelola kategori aduan.' };
+  }
+  const ss = getMasterSpreadsheet();
+  let sheet = ss.getSheetByName('MasterLaporan');
+  if (!sheet) {
+    sheet = ss.insertSheet('MasterLaporan');
+    sheet.appendRow(['Jenis_Laporan', 'Bidang_Penanggung_Jawab']);
+    sheet.getRange(1, 1, 1, 2).setFontWeight('bold');
+  }
+  const list = bacaTabelByHeader(sheet)
+    .filter(r => r['Jenis_Laporan'])
+    .map(r => ({
+      rowNum: r._rowNum,
+      jenis: String(r['Jenis_Laporan'] || '').trim(),
+      bidang: String(r['Bidang_Penanggung_Jawab'] || 'ALL').trim().toUpperCase()
+    }));
+  return { success: true, list: list };
+}
+
+function simpanMasterLaporanAdmin(authNik, authPin, lapObj) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || !auth.isSuper) {
+    return { success: false, message: 'Akses ditolak! Hanya Super Admin yang dapat mengelola kategori aduan.' };
+  }
+  try {
+    const ss = getMasterSpreadsheet();
+    let sheet = ss.getSheetByName('MasterLaporan');
+    if (!sheet) {
+      sheet = ss.insertSheet('MasterLaporan');
+      sheet.appendRow(['Jenis_Laporan', 'Bidang_Penanggung_Jawab']);
+      sheet.getRange(1, 1, 1, 2).setFontWeight('bold');
+    }
+    const rowNum = parseInt(lapObj.rowNum || '-1', 10);
+    const jenis = String(lapObj.jenis || '').trim();
+    const bidang = String(lapObj.bidang || 'ALL')
+      .split(',')
+      .map(b => b.trim().toUpperCase())
+      .filter(Boolean)
+      .join(', ') || 'ALL';
+    if (!jenis) return { success: false, message: 'Nama Kategori Laporan wajib diisi.' };
+
+    const existingRows = bacaTabelByHeader(sheet);
+    const duplikat = existingRows.find(r =>
+      String(r['Jenis_Laporan'] || '').trim().toLowerCase() === jenis.toLowerCase() &&
+      r._rowNum !== rowNum
+    );
+    if (duplikat) {
+      return { success: false, message: 'Kategori "' + jenis + '" sudah ada. Gunakan tombol Edit pada baris terkait.' };
+    }
+
+    simpanBarisByHeader(sheet, rowNum > 1 ? rowNum : -1, {
+      Jenis_Laporan: jenis,
+      Bidang_Penanggung_Jawab: bidang
+    });
+
+    catatLogPerubahan(auth.nik, auth.nama, 'Super Admin', rowNum > 1 ? 'Ubah Kategori Laporan' : 'Tambah Kategori Laporan', jenis, jenis + ' (Bidang: ' + bidang + ')');
+    return { success: true, message: 'Kategori aduan "' + jenis + '" (Bidang: ' + bidang + ') berhasil disimpan!' };
+  } catch (e) {
+    return { success: false, message: 'Gagal menyimpan kategori aduan: ' + e.toString() };
+  }
+}
+
+function hapusMasterLaporanAdmin(authNik, authPin, rowNumTarget) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || !auth.isSuper) {
+    return { success: false, message: 'Akses ditolak! Hanya Super Admin yang dapat menghapus kategori aduan.' };
+  }
+  const rowNum = parseInt(rowNumTarget || '-1', 10);
+  if (rowNum <= 1) return { success: false, message: 'Baris kategori tidak valid.' };
+
+  const ss = getMasterSpreadsheet();
+  const sheet = ss.getSheetByName('MasterLaporan');
+  if (!sheet) return { success: false, message: 'Tab MasterLaporan tidak ditemukan.' };
+
+  const found = bacaTabelByHeader(sheet).find(r => r._rowNum === rowNum);
+  if (!found) return { success: false, message: 'Data kategori tidak ditemukan.' };
+
+  const namaDihapus = found['Jenis_Laporan'] || '-';
+  sheet.deleteRow(rowNum);
+  catatLogPerubahan(auth.nik, auth.nama, 'Super Admin', 'Hapus Kategori Laporan', namaDihapus, 'Menghapus kategori ' + namaDihapus);
+  return { success: true, message: 'Kategori aduan "' + namaDihapus + '" berhasil dihapus.' };
+}
+
+// === PENGATURAN BESARAN & LIMIT DENDA IPL (KonfigurasiPortal) ===
+function getPengaturanDendaIPLAdmin(authNik, authPin) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canIpl)) {
+    return { success: false, message: 'Akses ditolak! Khusus Bendahara IPL atau Super Admin.' };
+  }
+  const cfg = getPortalInitConfig();
+  return {
+    success: true,
+    nominal: cfg.denda.nominal || 0,
+    batasBulan: cfg.denda.batasBulan || 0,
+    tipe: cfg.denda.tipe || 'FIX'
+  };
+}
+
+function simpanPengaturanDendaIPLAdmin(authNik, authPin, dendaObj) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || (!auth.isSuper && !auth.canIpl)) {
+    return { success: false, message: 'Akses ditolak! Khusus Bendahara IPL atau Super Admin.' };
+  }
+  try {
+    const ss = getMasterSpreadsheet();
+    let sheet = ss.getSheetByName('KonfigurasiPortal');
+    if (!sheet) {
+      sheet = ss.insertSheet('KonfigurasiPortal');
+      sheet.appendRow(['Parameter', 'Nilai', 'Keterangan']);
+      sheet.getRange(1, 1, 1, 3).setFontWeight('bold');
+    }
+
+    const nominal = Math.max(0, parseInt(String(dendaObj.nominal || '0').replace(/\D/g, ''), 10) || 0);
+    const batasBulan = Math.max(0, parseInt(String(dendaObj.batasBulan || '0').replace(/\D/g, ''), 10) || 0);
+    const tipe = String(dendaObj.tipe || 'FIX').trim().toUpperCase() === 'PER_BULAN' ? 'PER_BULAN' : 'FIX';
+
+    const updateParam = (keyName, val, ket) => {
+      const rows = sheet.getDataRange().getDisplayValues();
+      let foundRow = -1;
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0] || '').trim().toUpperCase() === keyName) {
+          foundRow = i + 1;
+          break;
+        }
+      }
+      if (foundRow > 1) {
+        sheet.getRange(foundRow, 2).setValue(val);
+      } else {
+        sheet.appendRow([keyName, val, ket]);
+      }
+    };
+
+    updateParam('DENDA_IPL_NOMINAL', nominal, 'Besaran denda keterlambatan IPL (Rp)');
+    updateParam('DENDA_IPL_BATAS_BULAN', batasBulan, 'Batas toleransi tunggakan bulan sebelum kena denda');
+    updateParam('DENDA_IPL_TIPE', tipe, 'Tipe perhitungan denda (FIX atau PER_BULAN)');
+
+    catatLogIPL(auth.nik, auth.nama, 'Pengurus (' + auth.role + ')', 'Ubah Pengaturan Denda IPL', 'DENDA_IPL', 'Nominal: Rp ' + nominal.toLocaleString('id-ID') + ', Limit: ' + batasBulan + ' bln, Tipe: ' + tipe);
+    return {
+      success: true,
+      message: 'Pengaturan Denda IPL berhasil disimpan! (Rp ' + nominal.toLocaleString('id-ID') + ' • Limit toleransi ' + batasBulan + ' bulan • Tipe ' + tipe + ')'
+    };
+  } catch (e) {
+    return { success: false, message: 'Gagal menyimpan pengaturan denda IPL: ' + e.toString() };
+  }
+}
+
+function bolehTanganiBidangLaporan_(bidangKategoriStr, auth) {
+  if (!auth || !auth.valid) return false;
+  if (auth.isSuper) return true;
+
+  const daftarBidangKat = String(bidangKategoriStr || 'ALL')
+    .split(',')
+    .map(b => b.trim().toUpperCase())
+    .filter(Boolean);
+
+  if (daftarBidangKat.length === 0 || daftarBidangKat.includes('ALL')) return true;
+
+  const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE')
+    .split(',')
+    .map(b => b.trim().toUpperCase())
+    .filter(Boolean);
+
+  if (daftarBidangAdmin.includes('ALL')) return true;
+
+  // Cocok jika minimal ada 1 bidang pengurus yang masuk dalam daftar bidang kategori
+  return daftarBidangKat.some(bKat => daftarBidangAdmin.includes(bKat));
+}
+
+function getDaftarBidangLaporanTersedia() {
+  const roles = getMasterRoleAdminData();
+  const bidangSet = new Set();
+
+  roles.forEach(r => {
+    String(r.bidangLaporan || '')
+      .split(',')
+      .map(b => b.trim().toUpperCase())
+      .filter(b => b && b !== 'NONE' && b !== 'ALL')
+      .forEach(b => bidangSet.add(b));
+  });
+
+  // Gabungkan juga bidang yang sudah terlanjur tercatat di MasterLaporan agar tidak hilang saat diedit
+  getMasterLaporanData().forEach(m => {
+    String(m.bidangPenanggungJawab || '')
+      .split(',')
+      .map(b => b.trim().toUpperCase())
+      .filter(b => b && b !== 'NONE' && b !== 'ALL')
+      .forEach(b => bidangSet.add(b));
+  });
+
+  return Array.from(bidangSet).sort();
 }

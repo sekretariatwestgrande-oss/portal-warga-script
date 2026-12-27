@@ -67,26 +67,28 @@
     <div class="row">
       <div class="col" style="flex:2;">
         <label>Pilih Barang Inventaris *</label>
-        <select id="invBarang" required>
+        <select id="invBarang" onchange="cekStokInventarisLive()" required>
           <option value="">- Memuat Daftar Inventaris -</option>
         </select>
       </div>
       <div class="col">
         <label>Jumlah Unit *</label>
-        <input type="number" id="invJumlah" min="1" value="1" required>
+        <input type="number" id="invJumlah" min="1" value="1" oninput="validasiBatasJumlahPinjam()" required>
       </div>
     </div>
 
     <div class="row">
       <div class="col">
         <label>Tanggal Mulai Pinjam (dd/mm/yyyy) *</label>
-        <input type="text" inputmode="numeric" id="invTglMulai" maxlength="10" minlength="10" pattern="(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[012])/\d{4}" placeholder="dd/mm/yyyy" required>
+        <input type="text" inputmode="numeric" id="invTglMulai" maxlength="10" minlength="10" pattern="(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[012])/\d{4}" placeholder="dd/mm/yyyy" oninput="cekStokInventarisLive()" required>
       </div>
       <div class="col">
         <label>Tanggal Selesai / Kembali (dd/mm/yyyy) *</label>
-        <input type="text" inputmode="numeric" id="invTglSelesai" maxlength="10" minlength="10" pattern="(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[012])/\d{4}" placeholder="dd/mm/yyyy" required>
+        <input type="text" inputmode="numeric" id="invTglSelesai" maxlength="10" minlength="10" pattern="(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[012])/\d{4}" placeholder="dd/mm/yyyy" oninput="cekStokInventarisLive()" required>
       </div>
     </div>
+
+    <div id="invStokInfoBox" class="hidden" style="padding:8px 12px; border-radius:6px; font-size:12.5px; margin-bottom:10px; border:1px solid #b6d4fe; background:#e7f1ff; color:#084298;"></div>
 
     <div class="row">
       <div class="col">
@@ -116,6 +118,7 @@
           <th>Keperluan</th>
           <th>Status</th>
           <th>Catatan Pengurus</th>
+          <th>Aksi</th>
         </tr>
       </thead>
       <tbody id="tbodyRiwayatInvWarga"></tbody>

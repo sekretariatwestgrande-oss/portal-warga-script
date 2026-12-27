@@ -191,7 +191,7 @@
       const def = document.createElement('option'); def.value = ''; def.textContent = '- Pilih Barang Inventaris -'; sel.appendChild(def);
       (list || new Array()).forEach(item => {
         const opt = document.createElement('option'); opt.value = item.nama;
-        opt.textContent = `${item.nama} (Stok: ${item.stok} • ${item.ket})`;
+        opt.textContent = item.nama + ' (Tersedia: ' + item.stok + ' / Total: ' + item.stokAwal + ' • ' + item.ket + ')';
         sel.appendChild(opt);
       });
     }).getMasterInventarisData();
@@ -267,7 +267,7 @@
         pin: pinIn,
         isWarga: res.isWarga,
         isAdmin: res.isAdmin,
-        adminData: res.adminData,
+        adminData: res.adminData, // <-- isSuper ada di dalam adminData!
         wargaData: res.wargaData
       };
       aktifkanSesiPortalUI(false);

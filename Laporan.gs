@@ -35,7 +35,7 @@ function simpanLaporanWarga(lapData) {
     const sheetLap = getOrCreateLaporanSheet(ssLap);
 
     const now = new Date();
-    const idLap = 'LAP-' + Utilities.formatDate(now, "Asia/Jakarta", "yyyyMMddHHmmss");
+    const idLap = buatKodeUnikTransaksi_('LAP', now);
     const ts = Utilities.formatDate(now, "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
 
     let fotoUrl = '';
@@ -95,9 +95,8 @@ function tindakLanjutLaporan(authNik, authPin, idLap, statusBaru, hasilTindakLan
     const masterLap = getMasterLaporanData();
     const kat = found['Kategori'] || '';
     const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
-    const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
-    const daftarBidangAdmin = String(auth.bidangLaporan || 'NONE').split(',').map(b => b.trim().toUpperCase()).filter(Boolean);
-    const canHandle = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
+    const bidangKat = mKat ? mKat.bidangPenanggungJawab : 'ALL';
+    const canHandle = bolehTanganiBidangLaporan_(bidangKat, auth);
 
     if (!canHandle) {
       return { success: false, message: `Akses ditolak! Laporan kategori "${kat}" hanya dapat diproses oleh Bidang ${mKat ? mKat.bidangPenanggungJawab : 'terkait'} atau Super Admin.` };

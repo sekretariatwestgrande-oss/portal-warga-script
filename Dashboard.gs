@@ -72,6 +72,28 @@ function getDashboardData(authNik, authPin) {
       const nikAkun = pinMatch ? pinMatch['NIK'] : (anggotaUnit[0] ? anggotaUnit[0]['NIK'] : k['Nomor_KK']);
       const rawNoKK = k['Nomor_KK'] || '';
 
+      let hasBalita = false;
+      let hasLansia = false;
+      const anggotaDetail = anggotaUnit.map(a => {
+        const umurObj = hitungUmurDetail_(a['Tanggal_Lahir']);
+        const thn = umurObj ? umurObj.tahun : 0;
+        const isBalita = Boolean(umurObj && thn < 5);
+        const isLansia = Boolean(umurObj && thn >= 60);
+        if (isBalita) hasBalita = true;
+        if (isLansia) hasLansia = true;
+
+        return {
+          nik: bolehLihatKKUtuh ? (a['NIK'] || '') : sensorNomorIdentitas_(a['NIK'] || ''),
+          nama: a['Nama_Lengkap'] || '',
+          hubungan: a['Hubungan'] || '',
+          pekerjaan: a['Pekerjaan'] || '',
+          umur: thn,
+          isBalita: isBalita,
+          isLansia: isLansia,
+          linkKtp: auth.canDokumenWarga ? (a['Link_File_KTP'] || '') : ''
+        };
+      });
+
       return {
         blok: k['Blok'] || '',
         noRumah: noRumahPad,
@@ -82,6 +104,9 @@ function getDashboardData(authNik, authPin) {
         hunian: k['Status_Hunian'] || '',
         jumlahAnggota: jml,
         hp: k['No_HP'] || '',
+        hasBalita: hasBalita,
+        hasLansia: hasLansia,
+        anggota: anggotaDetail,
         linkKK: auth.canDokumenWarga ? (k['Link_File_KK'] || '') : ''
       };
     });
@@ -133,8 +158,8 @@ function getDashboardData(authNik, authPin) {
       if (st === 'Baru') lapBaru++;
       const kat = r['Kategori'] || '';
       const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
-      const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
-      const canHandle = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
+      const bidangKat = mKat ? mKat.bidangPenanggungJawab : 'ALL';
+      const canHandle = bolehTanganiBidangLaporan_(bidangKat, auth);
 
       return {
         idLap: r['ID_Laporan'] || '',
@@ -178,11 +203,13 @@ function getDashboardData(authNik, authPin) {
       adminList = bacaTabelByHeader(getOrCreateAdminSheet())
         .filter(a => String(a['Nama_Pengurus'] || '').trim().toLowerCase() !== 'admin utama')
         .map(a => ({
+          rowNum: a._rowNum,
           nik: a['NIK_Admin'] || '',
           noHp: a['No_HP'] || '',
           nama: a['Nama_Pengurus'] || '',
           jabatan: a['Jabatan'] || '',
-          role: a['Role'] || ''
+          role: a['Role'] || '',
+          status: a['Status'] || 'AKTIF'
         }));
     }
 
@@ -222,6 +249,95 @@ function getDashboardData(authNik, authPin) {
   } catch (error) {
     return { success: false, message: 'Gagal memuat dashboard: ' + error.toString() };
   }
+}
+
+function cekStatusWargaUntukCalonAdmin(authNik, authPin, identitasInput) {
+  const auth = verifikasiAdmin(authNik, authPin);
+  if (!auth.valid || !auth.isSuper) {
+    return { success: false, message: 'Akses ditolak!' };
+  }
+
+  const cleanDigits = String(identitasInput || '').replace(/\D/g, '').trim();
+  if (!cleanDigits) return { success: true, isWarga: false };
+  const cleanHp = normalisasiNoHP(cleanDigits);
+
+  // 1. Cek di PinWarga
+  const rowsPin = bacaTabelByHeader(getOrCreatePinWargaSheet());
+  const foundPin = rowsPin.find(r => {
+    const nikR = String(r['NIK'] || '').replace(/\D/g, '');
+    const kkR = String(r['Nomor_KK'] || '').replace(/\D/g, '');
+    const hpR = normalisasiNoHP(r['No_HP'] || '');
+    return (cleanDigits.length === 16 && (nikR === cleanDigits || kkR === cleanDigits)) ||
+           (cleanHp.length >= 10 && hpR === cleanHp);
+  });
+
+  if (foundPin && /^\d{6}$/.test(String(foundPin['PIN'] || '').trim())) {
+    return {
+      success: true,
+      isWarga: true,
+      nik: String(foundPin['NIK'] || foundPin['Nomor_KK'] || '').replace(/\D/g, ''),
+      noHp: String(foundPin['No_HP'] || '').replace(/^'/, '').trim(),
+      nama: String(foundPin['Nama_Kepala_Keluarga'] || '').trim()
+    };
+  }
+
+  // 2. Cek di AnggotaKeluarga & DataKK
+  try {
+    const ssWarga = getWargaSpreadsheet();
+    const rowsAng = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_ANGGOTA));
+    const foundAng = rowsAng.find(a => {
+      const nikA = String(a['NIK'] || '').replace(/\D/g, '');
+      const hpA = normalisasiNoHP(a['No_HP'] || '');
+      return (cleanDigits.length === 16 && nikA === cleanDigits) ||
+             (cleanHp.length >= 10 && hpA === cleanHp);
+    });
+    if (foundAng) {
+      return {
+        success: true,
+        isWarga: false,
+        terdataDiKependudukan: true,
+        nik: String(foundAng['NIK'] || '').replace(/\D/g, ''),
+        noHp: String(foundAng['No_HP'] || '').replace(/^'/, '').trim(),
+        nama: String(foundAng['Nama_Lengkap'] || '').trim()
+      };
+    }
+
+    const rowsKK = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_KK));
+    const foundKK = rowsKK.find(k => {
+      const kkK = String(k['Nomor_KK'] || '').replace(/\D/g, '');
+      const hpK = normalisasiNoHP(k['No_HP'] || '');
+      return (cleanDigits.length === 16 && kkK === cleanDigits) ||
+             (cleanHp.length >= 10 && hpK === cleanHp);
+    });
+    if (foundKK) {
+      return {
+        success: true,
+        isWarga: false,
+        terdataDiKependudukan: true,
+        nik: String(foundKK['Nomor_KK'] || '').replace(/\D/g, ''),
+        noHp: String(foundKK['No_HP'] || '').replace(/^'/, '').trim(),
+        nama: String(foundKK['Nama_Kepala_Keluarga'] || '').trim()
+      };
+    }
+  } catch (e) {}
+
+  // 3. Cek di AdminPaguyuban
+  const rowsAdm = bacaTabelByHeader(getOrCreateAdminSheet());
+  const foundAdm = rowsAdm.find(r => {
+    const nikAdm = String(r['NIK_Admin'] || '').replace(/\D/g, '');
+    const hpAdm = normalisasiNoHP(r['No_HP'] || '');
+    return (cleanDigits.length === 16 && nikAdm === cleanDigits) ||
+           (cleanHp.length >= 10 && hpAdm === cleanHp);
+  });
+
+  return {
+    success: true,
+    isWarga: false,
+    alreadyAdmin: Boolean(foundAdm),
+    nik: foundAdm ? String(foundAdm['NIK_Admin'] || '').replace(/\D/g, '') : '',
+    noHp: foundAdm ? String(foundAdm['No_HP'] || '').replace(/^'/, '').trim() : '',
+    nama: foundAdm ? String(foundAdm['Nama_Pengurus'] || '').trim() : ''
+  };
 }
 
 function simpanAdminPaguyuban(authNik, authPin, adminObj) {
@@ -276,10 +392,10 @@ function simpanAdminPaguyuban(authNik, authPin, adminObj) {
     Terakhir_Diubah: ts
   });
 
-  catatLogPerubahan(auth.nik, auth.nama, 'Super Admin', 'Kelola Pengurus', cleanNik, `Menyimpan pengurus ${namaFinal} (${adminObj.role})${infoPinStr}`);
+  catatLogPerubahan(auth.nik, auth.nama, 'Super Admin', 'Kelola Pengurus', cleanNik, 'Menyimpan pengurus ' + namaFinal + ' (' + adminObj.role + ')' + infoPinStr);
   return {
     success: true,
-    message: `Data pengurus ${namaFinal} (${adminObj.role}) berhasil disimpan!${infoPinStr}`
+    message: 'Data pengurus ' + namaFinal + ' (' + adminObj.role + ') berhasil disimpan!' + infoPinStr
   };
 }
 
@@ -300,8 +416,8 @@ function hapusAdminPaguyuban(authNik, authPin, targetNik) {
 
   const namaDihapus = found['Nama_Pengurus'] || cleanTarget;
   sheetAdm.deleteRow(found._rowNum);
-  catatLogPerubahan(auth.nik, auth.nama, 'Super Admin', 'Hapus Pengurus', cleanTarget, `Menghapus hak akses pengurus ${namaDihapus}`);
-  return { success: true, message: `Hak akses pengurus ${namaDihapus} berhasil dihapus.` };
+  catatLogPerubahan(auth.nik, auth.nama, 'Super Admin', 'Hapus Pengurus', cleanTarget, 'Menghapus hak akses pengurus ' + namaDihapus);
+  return { success: true, message: 'Hak akses pengurus ' + namaDihapus + ' berhasil dihapus.' };
 }
 
 function exportDataRekap(authNik, authPin, filterObj) {
@@ -351,7 +467,7 @@ function exportDataRekap(authNik, authPin, filterObj) {
 
   let headers = [];
   let rowsOut = [];
-  let fileName = `Rekap_${jenis}_PatraGrande.csv`;
+  let fileName = 'Rekap_' + jenis + '_PatraGrande.csv';
 
   if (jenis === 'KAS_AKTUAL') {
     headers = ['Tanggal_Transfer', 'Jam_Transfer', 'ID_Transaksi', 'Blok', 'No_Rumah', 'Nama_Pembayar', 'Periode_IPL_Dibayar', 'Metode_Bayar', 'Nominal_Uang_Masuk', 'Rincian_Split_Pos', 'Saldo_Akhir_Rumah', 'Verifikator'];
@@ -383,7 +499,7 @@ function exportDataRekap(authNik, authPin, filterObj) {
         rowsOut.push(['Rincian Per Metode', '', '', '', '', '', '', mtd, subTot, '', '', '']);
       });
     }
-    fileName = `Laporan_Kas_Aktual_IPL_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
+    fileName = 'Laporan_Kas_Aktual_IPL_' + (fBlok || 'SemuaBlok') + '_' + (fBulan || 'All') + '-' + (fTahun || 'All') + '.csv';
   } else if (jenis === 'IPL') {
     headers = ['ID_Transaksi', 'Timestamp_Input', 'Blok', 'No_Rumah', 'Nama_Pembayar', 'Periode_IPL', 'Jml_Bulan', 'Nominal', 'Metode', 'Status', 'Rincian_Split_Pos', 'Saldo_Akhir_Rumah', 'Verifikator', 'Link_Bukti'];
     const list = bacaTabelByHeader(getOrCreateIplSheet(getIplSpreadsheet()));
@@ -397,7 +513,7 @@ function exportDataRekap(authNik, authPin, filterObj) {
         r['Verifikator'], r['Link_Bukti']
       ]);
     });
-    fileName = `Rekap_IPL_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
+    fileName = 'Rekap_IPL_' + (fBlok || 'SemuaBlok') + '_' + (fBulan || 'All') + '-' + (fTahun || 'All') + '.csv';
   } else if (jenis === 'SPLIT_IPL') {
     headers = ['ID_Transaksi', 'Periode_IPL', 'Blok', 'No_Rumah', 'Nama_Pos', 'Nominal_Pos', 'Verifikator', 'Waktu_Verifikasi'];
     const list = bacaTabelByHeader(getOrCreateRincianSplitSheet_(getIplSpreadsheet()));
@@ -409,11 +525,10 @@ function exportDataRekap(authNik, authPin, filterObj) {
         r['Nama_Pos'], r['Nominal_Pos'], r['Verifikator'], r['Waktu_Verifikasi']
       ]);
     });
-    fileName = `Jurnal_Pos_IPL_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
-
+    fileName = 'Jurnal_Pos_IPL_' + (fBlok || 'SemuaBlok') + '_' + (fBulan || 'All') + '-' + (fTahun || 'All') + '.csv';
   } else if (jenis === 'WARGA') {
     const ssWarga = getWargaSpreadsheet();
-    const periodeDicari = (fBulan && fTahun) ? `${fBulan}/${fTahun}` : '';
+    const periodeDicari = (fBulan && fTahun) ? (fBulan + '/' + fTahun) : '';
     let pakaiSnapshot = false;
 
     if (periodeDicari) {
@@ -431,7 +546,7 @@ function exportDataRekap(authNik, authPin, filterObj) {
               s['Jumlah_Anggota'], s['No_HP'], s['Keterangan'], s['Daftar_Anggota_Ringkas']
             ]);
           });
-          fileName = `Rekap_Data_Warga_HISTORIS_${fBlok || 'SemuaBlok'}_${fBulan}-${fTahun}.csv`;
+          fileName = 'Rekap_Data_Warga_HISTORIS_' + (fBlok || 'SemuaBlok') + '_' + fBulan + '-' + fTahun + '.csv';
         }
       }
     }
@@ -445,14 +560,14 @@ function exportDataRekap(authNik, authPin, filterObj) {
         const noRumahPad = normalisasiNoRumah_(k['No_Rumah']);
         const angStr = listAng
           .filter(a => a['Nomor_KK_Utama'] === k['Nomor_KK'] && cocokRumah_(a['Blok'], a['No_Rumah'], k['Blok'], noRumahPad))
-          .map(a => `${a['Nama_Lengkap']} (${a['NIK']} • ${a['Hubungan']}${a['Agama'] ? ' • ' + a['Agama'] : ''})`).join('; ');
+          .map(a => a['Nama_Lengkap'] + ' (' + a['NIK'] + ' • ' + a['Hubungan'] + (a['Agama'] ? ' • ' + a['Agama'] : '') + ')').join('; ');
         rowsOut.push([
           k['Timestamp'], k['Blok'], noRumahPad, k['Nomor_KK'], k['Nama_Kepala_Keluarga'],
           k['Status_Hunian'], k['Jumlah_Anggota'], k['No_HP'], k['Keterangan'], angStr,
           auth.canDokumenWarga ? (k['Link_File_KK'] || '') : 'Terkunci (Privasi)'
         ]);
       });
-      fileName = `Rekap_Data_Warga_TERKINI_${fBlok || 'SemuaBlok'}.csv`;
+      fileName = 'Rekap_Data_Warga_TERKINI_' + (fBlok || 'SemuaBlok') + '.csv';
     }
   } else if (jenis === 'WARGA_BALITA' || jenis === 'WARGA_LANSIA') {
     const isBalita = (jenis === 'WARGA_BALITA');
@@ -482,8 +597,8 @@ function exportDataRekap(authNik, authPin, filterObj) {
       ]);
     });
     fileName = isBalita
-      ? `Rekap_Warga_Balita_${fBlok || 'SemuaBlok'}.csv`
-      : `Rekap_Warga_Lansia_${fBlok || 'SemuaBlok'}.csv`;
+      ? 'Rekap_Warga_Balita_' + (fBlok || 'SemuaBlok') + '.csv'
+      : 'Rekap_Warga_Lansia_' + (fBlok || 'SemuaBlok') + '.csv';
   } else if (jenis === 'LAPORAN') {
     headers = ['ID_Laporan', 'Waktu', 'Blok', 'No_Rumah', 'Pelapor', 'Kategori', 'Isi_Laporan', 'Status', 'Hasil_Tindak_Lanjut', 'Petugas', 'Link_Foto'];
     const masterLap = getMasterLaporanData();
@@ -495,8 +610,8 @@ function exportDataRekap(authNik, authPin, filterObj) {
 
       const kat = r['Kategori'] || '';
       const mKat = masterLap.find(m => m.jenis.toLowerCase() === kat.toLowerCase());
-      const bidangKat = String(mKat ? mKat.bidangPenanggungJawab : 'ALL').trim().toUpperCase();
-      const bolehLihatKat = auth.isSuper || daftarBidangAdmin.includes('ALL') || bidangKat === 'ALL' || daftarBidangAdmin.includes(bidangKat);
+      const bidangKat = mKat ? mKat.bidangPenanggungJawab : 'ALL';
+      const bolehLihatKat = bolehTanganiBidangLaporan_(bidangKat, auth);
       if (!bolehLihatKat) return;
 
       rowsOut.push([
@@ -505,7 +620,7 @@ function exportDataRekap(authNik, authPin, filterObj) {
         r['Hasil_Tindak_Lanjut'], r['Petugas_Penindak'], r['Link_Foto']
       ]);
     });
-    fileName = `Rekap_Laporan_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
+    fileName = 'Rekap_Laporan_' + (fBlok || 'SemuaBlok') + '_' + (fBulan || 'All') + '-' + (fTahun || 'All') + '.csv';
   } else if (jenis === 'INVENTARIS') {
     headers = ['ID_Peminjaman', 'Waktu_Pengajuan', 'Blok', 'No_Rumah', 'Nama_Peminjam', 'Nama_Barang', 'Jumlah_Pinjam', 'Tanggal_Mulai', 'Tanggal_Selesai', 'Keperluan', 'Status_Peminjaman', 'Catatan_Admin', 'Petugas_Verifikator'];
     const list = bacaTabelByHeader(getOrCreatePinjamInvSheet(getLaporanSpreadsheet()));
@@ -519,10 +634,10 @@ function exportDataRekap(authNik, authPin, filterObj) {
         r['Status_Peminjaman'], r['Catatan_Admin'] || '-', r['Petugas_Verifikator'] || '-'
       ]);
     });
-    fileName = `Rekap_Peminjaman_Inventaris_${fBlok || 'SemuaBlok'}_${fBulan || 'All'}-${fTahun || 'All'}.csv`;
+    fileName = 'Rekap_Peminjaman_Inventaris_' + (fBlok || 'SemuaBlok') + '_' + (fBulan || 'All') + '-' + (fTahun || 'All') + '.csv';
   }
 
-  const escapeCsv = (val) => `"${String(val === null || val === undefined ? '' : val).replace(/"/g, '""')}"`;
+  const escapeCsv = (val) => '"' + String(val === null || val === undefined ? '' : val).replace(/"/g, '""') + '"';
   const csvLines = [headers.map(escapeCsv).join(',')];
   rowsOut.forEach(r => csvLines.push(r.map(escapeCsv).join(',')));
 
