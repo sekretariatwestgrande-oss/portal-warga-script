@@ -12,26 +12,16 @@
   };
   let activeSplitIplState = null;
   let activeDashSubTab = '';
-
   function switchDashSubTab(subKey) {
     activeDashSubTab = subKey;
     const mapPane = {
-      ipl: 'subDashPaneIpl',
-      lap: 'subDashPaneLap',
-      inv: 'subDashPaneInv',
-      warga: 'subDashPaneWarga',
-      pengaturan: 'subDashPanePengaturan',
-      admin: 'subDashPaneAdmin'
+      ipl: 'subDashPaneIpl', lap: 'subDashPaneLap', inv: 'subDashPaneInv',
+      warga: 'subDashPaneWarga', pengaturan: 'subDashPanePengaturan', admin: 'subDashPaneAdmin'
     };
     const mapBtn = {
-      ipl: 'btnSubDashIpl',
-      lap: 'btnSubDashLap',
-      inv: 'btnSubDashInv',
-      warga: 'btnSubDashWarga',
-      pengaturan: 'btnSubDashPengaturan',
-      admin: 'btnSubDashAdmin'
+      ipl: 'btnSubDashIpl', lap: 'btnSubDashLap', inv: 'btnSubDashInv',
+      warga: 'btnSubDashWarga', pengaturan: 'btnSubDashPengaturan', admin: 'btnSubDashAdmin'
     };
-
     Object.entries(mapPane).forEach(([key, paneId]) => {
       const elPane = document.getElementById(paneId);
       const elBtn = document.getElementById(mapBtn[key]);
@@ -47,32 +37,27 @@
       }
     });
   }
-
   function aturOpsiExportCsvSesuaiHakAkses() {
     const selJenis = document.getElementById('exportJenis');
     const wrapExport = selJenis ? selJenis.closest('.export-box') : null;
     if (!selJenis || !wrapExport) return;
-
     const bolehIpl = Boolean(currentAdminPerm.isSuper || currentAdminPerm.canIpl);
     const bolehWarga = Boolean(currentAdminPerm.isSuper || currentAdminPerm.canWarga || currentAdminPerm.canDokumenWarga);
     const bolehBalita = Boolean(currentAdminPerm.canRekapBalita);
     const bolehLansia = Boolean(currentAdminPerm.canRekapLansia);
     const bolehInv = Boolean(currentAdminPerm.isSuper || currentAdminPerm.canInventaris);
     const bolehLap = Boolean(sesiPortalAktif && sesiPortalAktif.isAdmin);
-
     const aturan = {
       KAS_AKTUAL: bolehIpl, IPL: bolehIpl, SPLIT_IPL: bolehIpl,
       WARGA: bolehWarga, WARGA_BALITA: bolehBalita, WARGA_LANSIA: bolehLansia,
       INVENTARIS: bolehInv, LAPORAN: bolehLap
     };
-
     let opsiPertamaValid = '';
     Array.from(selJenis.options).forEach(opt => {
       const izinkan = Boolean(aturan[opt.value]);
       opt.hidden = !izinkan; opt.disabled = !izinkan;
       if (izinkan && !opsiPertamaValid) opsiPertamaValid = opt.value;
     });
-
     if (opsiPertamaValid) {
       wrapExport.classList.remove('hidden');
       if (!aturan[selJenis.value]) selJenis.value = opsiPertamaValid;
@@ -88,22 +73,13 @@
     }
     const idAdm = sesiPortalAktif.nik;
     const pin = sesiPortalAktif.pin;
-
     setValSafe('adminNikInput', idAdm);
     setValSafe('adminPinInput', pin);
-
     const btnRef = document.getElementById('btnRefreshDash');
-    if (btnRef) {
-      btnRef.disabled = true;
-      btnRef.textContent = '⏳ Menyegarkan...';
-    }
-
+    if (btnRef) { btnRef.disabled = true; btnRef.textContent = '⏳ Menyegarkan...'; }
     google.script.run
       .withSuccessHandler(function(res) {
-        if (btnRef) {
-          btnRef.disabled = false;
-          btnRef.textContent = '🔄 Segarkan Data Dashboard';
-        }
+        if (btnRef) { btnRef.disabled = false; btnRef.textContent = '🔄 Segarkan Data Dashboard'; }
         if (!res || !res.success) {
           alert(res ? res.message : 'Gagal memuat dashboard.');
           return;
@@ -111,7 +87,6 @@
         toggleHiddenSafe('dashContent', false);
         const lblLogged = document.getElementById('adminLoggedLabel');
         if (lblLogged) lblLogged.textContent = 'Pengurus Aktif: ' + res.adminInfo;
-
         currentAdminPerm = res.permissions || {};
         const badges = new Array();
         if (currentAdminPerm.isSuper) badges.push('SUPER ADMIN');
@@ -125,24 +100,19 @@
         if (currentAdminPerm.canRekapLansia && !currentAdminPerm.canWarga) badges.push('LANSIA');
         const elPermBadge = document.getElementById('adminPermsBadge');
         if (elPermBadge) elPermBadge.textContent = badges.length > 0 ? 'Hak Akses: ' + badges.join(', ') : 'Akses Laporan / Lihat';
-
         aturOpsiExportCsvSesuaiHakAkses();
-
         toggleHiddenSafe('secKelolaAdmin', !currentAdminPerm.isSuper);
         toggleHiddenSafe('btnSubDashAdmin', !currentAdminPerm.isSuper);
-
         const bolehPengaturanIpl = Boolean(currentAdminPerm.isSuper || currentAdminPerm.canIpl);
         const bolehPengaturanInv = Boolean(currentAdminPerm.isSuper || currentAdminPerm.canInventaris);
         const bolehPengaturanBlok = Boolean(currentAdminPerm.isSuper || currentAdminPerm.canWarga);
         const bolehPengaturanLap = Boolean(currentAdminPerm.isSuper);
-
         toggleHiddenSafe('btnSubDashPengaturan', !(bolehPengaturanIpl || bolehPengaturanInv || bolehPengaturanBlok || bolehPengaturanLap));
         toggleHiddenSafe('secMasterPosIplAdmin', !bolehPengaturanIpl);
         toggleHiddenSafe('secSettingDendaIplAdmin', !bolehPengaturanIpl);
         toggleHiddenSafe('secMasterInventarisAdmin', !bolehPengaturanInv);
         toggleHiddenSafe('secMasterBlokAdmin', !bolehPengaturanBlok);
         toggleHiddenSafe('secMasterLaporanAdmin', !bolehPengaturanLap);
-
         if (bolehPengaturanIpl) {
           muatMasterPosIplDashboard();
           muatPengaturanDendaIplDashboard();
@@ -150,10 +120,8 @@
         if (bolehPengaturanInv) muatMasterInventarisDashboard();
         if (bolehPengaturanBlok) muatMasterBlokDashboard();
         if (bolehPengaturanLap) muatMasterLaporanDashboard();
-
         toggleHiddenSafe('secPendingWargaAdmin', !currentAdminPerm.canWarga);
         toggleHiddenSafe('btnPostingSnapshotWarga', !currentAdminPerm.canWarga);
-
         const setStatText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setStatText('stTotalKK', res.summary.totalKK || 0);
         setStatText('stTotalJiwa', res.summary.totalJiwa || 0);
@@ -161,7 +129,6 @@
         setStatText('stTotalWanita', res.summary.totalWanita || 0);
         setStatText('stTotalBalita', res.summary.totalBalita || 0);
         setStatText('stTotalLansia', res.summary.totalLansia || 0);
-
         const chipsWrap = document.getElementById('rekapAgamaChips');
         if (chipsWrap) {
           chipsWrap.innerHTML = '';
@@ -174,26 +141,22 @@
             chipsWrap.appendChild(sp);
           });
         }
-
         rawDashWarga = res.wargaList || new Array();
         rawDashPendingWarga = res.pendingWargaList || new Array();
         rawDashIpl = res.iplList || new Array();
         rawDashLap = res.lapList || new Array();
         rawDashInv = res.invList || new Array();
         rawDashAdmin = res.adminList || new Array();
-
         setStatText('subBadgeIpl', res.summary.iplPending || 0);
         setStatText('subBadgeLap', res.summary.lapBaru || 0);
         setStatText('subBadgeInv', res.summary.invPending || 0);
         setStatText('subBadgeWarga', rawDashPendingWarga.length || 0);
-
         renderTabelPendingWarga(rawDashPendingWarga);
         filterTabelIpl();
         filterTabelLap();
         filterTabelInv();
         filterTabelWarga();
         if (currentAdminPerm.isSuper) renderTabelAdmin(rawDashAdmin);
-
         let targetSub = activeDashSubTab;
         if (!targetSub) {
           targetSub = 'ipl';
@@ -206,15 +169,11 @@
         switchDashSubTab(targetSub);
       })
       .withFailureHandler(function(err) {
-        if (btnRef) {
-          btnRef.disabled = false;
-          btnRef.textContent = '🔄 Segarkan Data Dashboard';
-        }
+        if (btnRef) { btnRef.disabled = false; btnRef.textContent = '🔄 Segarkan Data Dashboard'; }
         alert('Gagal memuat Dashboard Pengurus:\n' + (err && err.message ? err.message : err));
       })
       .getDashboardData(idAdm, pin);
   }
-
   function logoutAdmin() {
     rawDashWarga = new Array(); rawDashPendingWarga = new Array(); rawDashIpl = new Array();
     rawDashLap = new Array(); rawDashInv = new Array(); rawDashAdmin = new Array();
@@ -242,14 +201,12 @@
     const tbody = document.getElementById('iplTableBody');
     if (!tbody) return;
     tbody.innerHTML = '';
-
     if (filtered.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td'); td.colSpan = 8; td.style.textAlign = 'center';
       td.textContent = 'Tidak ada data pembayaran IPL.';
       tr.appendChild(td); tbody.appendChild(tr); return;
     }
-
     filtered.forEach(item => {
       const tr = document.createElement('tr');
       const td1 = document.createElement('td'); td1.textContent = item.idTrx + '\n' + item.tglTransfer;
@@ -257,17 +214,14 @@
       const td3 = document.createElement('td'); td3.textContent = item.periode;
       const td4 = document.createElement('td'); td4.textContent = 'Rp ' + Number(item.nominal).toLocaleString('id-ID') + '\n(' + item.metode + ')';
       const td5 = document.createElement('td'); td5.textContent = (item.rincianSplit || '-') + '\nSaldo: ' + (item.saldoAkhir || '-');
-
       const td6 = document.createElement('td');
       if (item.linkBukti) {
         const a = document.createElement('a'); a.href = item.linkBukti; a.target = '_blank'; a.textContent = 'Lihat Bukti'; td6.appendChild(a);
       } else { td6.textContent = '-'; }
-
       const td7 = document.createElement('td');
       const sp = document.createElement('span');
       sp.className = 'badge ' + (item.status === 'Terverifikasi' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
       sp.textContent = item.status; td7.appendChild(sp);
-
       const td8 = document.createElement('td');
       if (currentAdminPerm.canIpl) {
         if (item.status === 'Menunggu Verifikasi') {
@@ -296,30 +250,27 @@
       } else {
         td8.textContent = item.verifikator || '-';
       }
-
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
       tr.appendChild(td5); tr.appendChild(td6); tr.appendChild(td7); tr.appendChild(td8);
       tbody.appendChild(tr);
     });
   }
-
   function bukaModalSplitIpl(idTrx, periodeOverride) {
     if (!sesiPortalAktif) return;
     google.script.run.withSuccessHandler(function(res) {
       if (!res || !res.success) { alert(res ? res.message : 'Gagal memuat detail IPL.'); return; }
       activeSplitIplState = res;
-
       document.getElementById('splitIplTitle').textContent = 'Verifikasi & Split Pos — ' + res.idTrx;
       document.getElementById('splitIplInfoWarga').textContent =
         'Blok ' + res.blok + '-' + res.noRumah + ' (' + res.ketHunian + ') • Pembayar: ' + res.namaPembayar + '\n' +
         'Transfer: Rp ' + Number(res.nominalTransfer).toLocaleString('id-ID') + ' (' + res.jumlahBulan + ' Bln) • Ket: ' + res.keteranganWarga;
-
       const saldoLama = Number(res.saldoSebelumnya || 0);
+      const kurangTarif = Number(res.kurangBayarTarif || 0);
       const elSaldoLama = document.getElementById('splitIplSaldoLamaText');
-      elSaldoLama.textContent = saldoLama > 0
-        ? 'Lebih Bayar Rp ' + saldoLama.toLocaleString('id-ID')
-        : (saldoLama < 0 ? 'Kurang Bayar Rp ' + Math.abs(saldoLama).toLocaleString('id-ID') : 'Rp 0');
-
+      const infoSaldoArr = [];
+      if (saldoLama > 0) infoSaldoArr.push('Saldo Titipan / Lebih Bayar Rp ' + saldoLama.toLocaleString('id-ID'));
+      if (kurangTarif > 0) infoSaldoArr.push('Kurang Bayar Tarif Rp ' + kurangTarif.toLocaleString('id-ID'));
+      elSaldoLama.textContent = infoSaldoArr.length > 0 ? infoSaldoArr.join(' | ') : 'Rp 0';
       const parts = String(res.periodeAwal || '').split('/');
       if (parts.length === 2) {
         setValSafe('splitIplBulanAwal', parts[0]);
@@ -334,7 +285,6 @@
           }
         }
       }
-
       const posListEl = document.getElementById('splitIplPosList');
       posListEl.innerHTML = '';
       (res.daftarPos || new Array()).forEach(p => {
@@ -352,70 +302,37 @@
         rowDiv.appendChild(lblDiv); rowDiv.appendChild(inpNom);
         posListEl.appendChild(rowDiv);
       });
-
       document.getElementById('splitIplDendaInfo').textContent = res.infoDenda || '';
       const inpDenda = document.getElementById('splitIplDendaNominal');
       const chkPutih = document.getElementById('splitIplPutihkanDenda');
       inpDenda.value = String(res.saranDenda || 0);
       chkPutih.checked = false;
       inpDenda.disabled = false;
-
       inpDenda.oninput = hitungRingkasanSplitIpl;
       chkPutih.onchange = function() {
         if (this.checked) { inpDenda.value = '0'; inpDenda.disabled = true; }
         else { inpDenda.disabled = false; inpDenda.value = String(res.saranDenda || 0); }
         hitungRingkasanSplitIpl();
       };
-
       hitungRingkasanSplitIpl();
       toggleHiddenSafe('modalSplitIplBackdrop', false);
     }).getDetailVerifikasiIPL(sesiPortalAktif.nik, sesiPortalAktif.pin, idTrx, periodeOverride);
   }
-
   function muatUlangSplitDenganPeriodeBaru() {
     if (!activeSplitIplState) return;
     const bln = document.getElementById('splitIplBulanAwal')?.value || '01';
     const thn = document.getElementById('splitIplTahunAwal')?.value || String(new Date().getFullYear());
     bukaModalSplitIpl(activeSplitIplState.idTrx, bln + '/' + thn);
   }
-
-  function hitungRingkasanSplitIpl() {
-    if (!activeSplitIplState) return;
-    const danaTersedia = Number(activeSplitIplState.saldoSebelumnya || 0) + Number(activeSplitIplState.nominalTransfer || 0);
-    let totalPos = 0;
-    document.querySelectorAll('.split-pos-inp').forEach(inp => {
-      totalPos += parseInt(String(inp.value || '0').replace(/\D/g, ''), 10) || 0;
-    });
-    const dendaNom = parseInt(String(document.getElementById('splitIplDendaNominal')?.value || '0').replace(/\D/g, ''), 10) || 0;
-    const totalAlokasi = totalPos + dendaNom;
-    const saldoAkhir = danaTersedia - totalAlokasi;
-
-    document.getElementById('splitIplDanaTersedia').textContent = 'Rp ' + danaTersedia.toLocaleString('id-ID');
-    document.getElementById('splitIplTotalAlokasi').textContent = 'Rp ' + totalAlokasi.toLocaleString('id-ID');
-    const elAkhir = document.getElementById('splitIplSaldoAkhir');
-    if (saldoAkhir > 0) {
-      elAkhir.textContent = 'Lebih Bayar Rp ' + saldoAkhir.toLocaleString('id-ID') + ' (Kompensasi bulan depan)';
-      elAkhir.style.color = '#0f5132';
-    } else if (saldoAkhir < 0) {
-      elAkhir.textContent = 'Kurang Bayar Rp ' + Math.abs(saldoAkhir).toLocaleString('id-ID') + ' (Tunggakan)';
-      elAkhir.style.color = '#dc3545';
-    } else {
-      elAkhir.textContent = 'Lunas (Rp 0)';
-      elAkhir.style.color = '#0d6efd';
-    }
-  }
-
   function tutupModalSplitIpl() {
     toggleHiddenSafe('modalSplitIplBackdrop', true);
     activeSplitIplState = null;
   }
-
   function submitVerifikasiSplitIPL() {
     if (!activeSplitIplState || !sesiPortalAktif) return;
     const bln = document.getElementById('splitIplBulanAwal')?.value || '01';
     const thn = document.getElementById('splitIplTahunAwal')?.value || String(new Date().getFullYear());
     const periodeKoreksi = bln + '/' + thn;
-
     const splitList = new Array();
     document.querySelectorAll('.split-pos-inp').forEach(inp => {
       splitList.push({
@@ -423,13 +340,10 @@
         nominal: parseInt(String(inp.value || '0').replace(/\D/g, ''), 10) || 0
       });
     });
-
     const dendaNom = parseInt(String(document.getElementById('splitIplDendaNominal')?.value || '0').replace(/\D/g, ''), 10) || 0;
     const diputihkan = Boolean(document.getElementById('splitIplPutihkanDenda')?.checked);
-
     const btn = document.getElementById('btnSimpanSplitIpl');
     btn.disabled = true; btn.textContent = 'Menyimpan Jurnal...';
-
     google.script.run.withSuccessHandler(function(res) {
       btn.disabled = false; btn.textContent = 'Simpan & Verifikasi Lunas';
       alert(res.message);
@@ -440,6 +354,22 @@
     }).verifikasiStatusIPL(sesiPortalAktif.nik, sesiPortalAktif.pin, activeSplitIplState.idTrx, 'Terverifikasi', periodeKoreksi, splitList, dendaNom, diputihkan);
   }
 
+  let rawMasterPosIplList = new Array();
+  function parsePeriodeClientToInt(mmYyyyStr, defVal) {
+    const clean = String(mmYyyyStr || '').trim();
+    const mFull = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (mFull) return parseInt(mFull[3], 10) * 100 + parseInt(mFull[2], 10);
+    const mMy = clean.match(/^(\d{1,2})\/(\d{4})$/);
+    if (mMy) return parseInt(mMy[2], 10) * 100 + parseInt(mMy[1], 10);
+    return defVal;
+  }
+  function onFilterPosIplModeChange() {
+    const mode = document.getElementById('filterPosIplModePeriode')?.value || 'ALL';
+    const wrapRange = document.getElementById('wrapFilterPosIplRange');
+    if (wrapRange) wrapRange.classList.toggle('hidden', mode !== 'RANGE');
+    renderTabelMasterPosIpl();
+  }
+
   function onTipePosIplAdminChange() {
     const tipe = document.getElementById('posIplTipeSelect')?.value || 'RUTIN';
     const lblMulai = document.getElementById('lblPosIplMulai');
@@ -447,12 +377,14 @@
     if (tipe === 'INSIDENTIL') {
       if (lblMulai) lblMulai.textContent = 'Periode Target Insidentil (MM/YYYY) *';
       if (wrapSelesai) wrapSelesai.classList.add('hidden');
+    } else if (tipe === 'WAJIB') {
+      if (lblMulai) lblMulai.textContent = 'Berlaku Mulai (MM/YYYY - Opsional)';
+      if (wrapSelesai) wrapSelesai.classList.remove('hidden');
     } else {
       if (lblMulai) lblMulai.textContent = 'Berlaku Mulai (MM/YYYY) *';
       if (wrapSelesai) wrapSelesai.classList.remove('hidden');
     }
   }
-
   function resetFormMasterPosIpl() {
     setValSafe('posIplEditRowNum', '-1');
     setValSafe('posIplNamaInput', '');
@@ -460,52 +392,142 @@
     setValSafe('posIplScopeSelect', 'SEMUA');
     setValSafe('posIplNominalInput', '');
     setValSafe('posIplMulaiInput', '');
-    setValSafe('posIplSelesaiInput', '12/2099');
+    setValSafe('posIplSelesaiInput', '12/9999');
     onTipePosIplAdminChange();
   }
-
   function muatMasterPosIplDashboard() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     google.script.run.withSuccessHandler(function(res) {
-      const tbody = document.getElementById('tbodyMasterPosIplAdmin');
-      if (!tbody) return;
-      tbody.innerHTML = '';
-      if (!res || !res.success || !res.list || res.list.length === 0) {
-        const tr = document.createElement('tr');
-        const td = document.createElement('td'); td.colSpan = 7; td.style.textAlign = 'center';
-        td.textContent = 'Belum ada data Master Pos IPL.';
-        tr.appendChild(td); tbody.appendChild(tr); return;
-      }
-      res.list.forEach(item => {
-        const tr = document.createElement('tr');
-        const isIns = (item.periodeBerlaku !== 'RUTIN' && item.periodeBerlaku !== 'SUKARELA');
-        const jenisLabel = isIns ? 'INSIDENTIL' : item.periodeBerlaku;
-        const periodeLabel = isIns ? item.periodeBerlaku : (item.periodeMulai + ' s/d ' + item.periodeSelesai);
-
-        [item.namaPos, jenisLabel, item.hunianScope, 'Rp ' + Number(item.nominalDefault).toLocaleString('id-ID'), periodeLabel, item.statusAktif].forEach(txt => {
-          const td = document.createElement('td'); td.textContent = txt; tr.appendChild(td);
-        });
-
-        const tdAksi = document.createElement('td');
-        const btnEdit = document.createElement('button');
-        btnEdit.type = 'button'; btnEdit.className = 'btn btn-blue btn-sm'; btnEdit.textContent = 'Edit';
-        btnEdit.onclick = function() {
-          setValSafe('posIplEditRowNum', String(item.rowNum));
-          setValSafe('posIplNamaInput', item.namaPos);
-          setValSafe('posIplTipeSelect', jenisLabel);
-          setValSafe('posIplScopeSelect', item.hunianScope);
-          setValSafe('posIplNominalInput', String(item.nominalDefault));
-          setValSafe('posIplMulaiInput', item.periodeMulai);
-          setValSafe('posIplSelesaiInput', item.periodeSelesai);
-          onTipePosIplAdminChange();
-        };
-        tdAksi.appendChild(btnEdit);
-        tr.appendChild(tdAksi);
-        tbody.appendChild(tr);
-      });
+      rawMasterPosIplList = (res && res.success && Array.isArray(res.list)) ? res.list : new Array();
+      renderTabelMasterPosIpl();
     }).getAllMasterPosIPLAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin);
   }
+  function renderTabelMasterPosIpl() {
+    const tbody = document.getElementById('tbodyMasterPosIplAdmin');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    const qNama = (document.getElementById('filterPosIplSearch')?.value || '').trim().toLowerCase();
+    const modePer = document.getElementById('filterPosIplModePeriode')?.value || 'ALL';
+    const dariStr = (document.getElementById('filterPosIplDari')?.value || '').trim();
+    const sampaiStr = (document.getElementById('filterPosIplSampai')?.value || '').trim();
+    const filterDariInt = (modePer === 'RANGE' && /^\d{2}\/\d{4}$/.test(dariStr)) ? parsePeriodeClientToInt(dariStr, 202001) : 0;
+    const filterSampaiInt = (modePer === 'RANGE' && /^\d{2}\/\d{4}$/.test(sampaiStr)) ? parsePeriodeClientToInt(sampaiStr, 999912) : 999912;
+    const filtered = rawMasterPosIplList.filter(item => {
+      if (qNama && !String(item.namaPos || '').toLowerCase().includes(qNama)) return false;
+      if (modePer === 'RANGE' && (filterDariInt > 0 || filterSampaiInt < 999912)) {
+        const isIns = (item.periodeBerlaku !== 'RUTIN' && item.periodeBerlaku !== 'SUKARELA' && item.periodeBerlaku !== 'WAJIB');
+        const itemMulaiInt = isIns ? parsePeriodeClientToInt(item.periodeBerlaku, 202001) : parsePeriodeClientToInt(item.periodeMulai, 202001);
+        const itemSelesaiInt = isIns ? itemMulaiInt : parsePeriodeClientToInt(item.periodeSelesai, 999912);
+        if (itemMulaiInt > filterSampaiInt || itemSelesaiInt < filterDariInt) return false;
+      }
+      return true;
+    });
+    if (filtered.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td'); td.colSpan = 7; td.style.textAlign = 'center';
+      td.textContent = 'Tidak ada data Master Pos IPL sesuai filter.';
+      tr.appendChild(td); tbody.appendChild(tr); return;
+    }
+    filtered.forEach(item => {
+      const tr = document.createElement('tr');
+      const isIns = (item.periodeBerlaku !== 'RUTIN' && item.periodeBerlaku !== 'SUKARELA' && item.periodeBerlaku !== 'WAJIB');
+      const jenisLabel = isIns ? 'INSIDENTIL' : item.periodeBerlaku;
+      const periodeLabel = isIns ? item.periodeBerlaku : (item.periodeMulai + ' s/d ' + item.periodeSelesai);
+      [item.namaPos, jenisLabel, item.hunianScope, 'Rp ' + Number(item.nominalDefault).toLocaleString('id-ID'), periodeLabel, item.statusAktif].forEach(txt => {
+        const td = document.createElement('td'); td.textContent = txt; tr.appendChild(td);
+      });
+      const tdAksi = document.createElement('td');
+      tdAksi.style.whiteSpace = 'nowrap';
+      const btnEdit = document.createElement('button');
+      btnEdit.type = 'button'; btnEdit.className = 'btn btn-blue btn-sm'; btnEdit.textContent = 'Edit';
+      btnEdit.onclick = function() {
+        setValSafe('posIplEditRowNum', String(item.rowNum));
+        setValSafe('posIplNamaInput', item.namaPos);
+        setValSafe('posIplTipeSelect', jenisLabel);
+        setValSafe('posIplScopeSelect', item.hunianScope);
+        setValSafe('posIplNominalInput', String(item.nominalDefault));
+        setValSafe('posIplMulaiInput', item.periodeMulai);
+        setValSafe('posIplSelesaiInput', item.periodeSelesai);
+        onTipePosIplAdminChange();
+      };
+      const btnSalin = document.createElement('button');
+      btnSalin.type = 'button'; btnSalin.className = 'btn btn-amber btn-sm'; btnSalin.style.marginLeft = '4px'; btnSalin.textContent = 'Salin';
+      btnSalin.title = 'Salin nama pos & sasaran untuk membuat tarif periode baru';
+      btnSalin.onclick = function() {
+        setValSafe('posIplEditRowNum', '-1');
+        setValSafe('posIplNamaInput', item.namaPos);
+        setValSafe('posIplTipeSelect', jenisLabel);
+        setValSafe('posIplScopeSelect', item.hunianScope);
+        setValSafe('posIplNominalInput', String(item.nominalDefault));
+        setValSafe('posIplMulaiInput', '');
+        setValSafe('posIplSelesaiInput', '12/9999');
+        onTipePosIplAdminChange();
+        const inpMulai = document.getElementById('posIplMulaiInput');
+        if (inpMulai) inpMulai.focus();
+        alert(`Data pos "${item.namaPos}" telah disalin ke form (Mode Tambah Baru).\nSilakan isi Nominal Baru dan Periode Mulai (MM/YYYY), lalu klik Simpan.`);
+      };
+      const btnHapus = document.createElement('button');
+      btnHapus.type = 'button'; btnHapus.className = 'btn btn-red btn-sm'; btnHapus.style.marginLeft = '4px'; btnHapus.textContent = 'Hapus';
+      btnHapus.onclick = function() { tampilkanPilihanHapusPosIpl(item); };
+      tdAksi.appendChild(btnEdit); tdAksi.appendChild(btnSalin); tdAksi.appendChild(btnHapus);
+      tr.appendChild(tdAksi); tbody.appendChild(tr);
+    });
+  }
 
+  function tampilkanPilihanHapusPosIpl(item) {
+    const titleEl = document.getElementById('modalConfirmTitle');
+    const msgEl = document.getElementById('modalConfirmMsg');
+    const btnOk = document.getElementById('modalConfirmOkBtn');
+    const btnCancel = document.getElementById('modalConfirmCancelBtn');
+    toggleHiddenSafe('modalInputWrap', true);
+    if (titleEl) { titleEl.textContent = 'Hapus Pos Tarif IPL'; titleEl.style.color = '#dc3545'; }
+    if (msgEl) {
+      msgEl.textContent =
+        `Anda akan menghapus pos "${item.namaPos}" (Periode: ${item.periodeMulai} s/d ${item.periodeSelesai}).\n\n` +
+        `Pilih cara penanganan periode tarif sebelumnya untuk pos yang sama:\n` +
+        `• Ya, Hapus & Perpanjang Otomatis (Default): Menyambungkan batas akhir tarif sebelumnya ke ${item.periodeSelesai} agar antar periode tidak terputus.\n` +
+        `• Batal: Membatalkan penghapusan.`;
+    }
+    if (btnCancel) { btnCancel.classList.remove('hidden'); btnCancel.textContent = 'Batal'; }
+    if (btnOk) { btnOk.textContent = 'Ya, Hapus & Perpanjang Otomatis'; btnOk.className = 'btn btn-red'; }
+    let btnTanpaPerpanjang = document.getElementById('modalBtnHapusTanpaPerpanjang');
+    if (!btnTanpaPerpanjang && btnOk && btnOk.parentNode) {
+      btnTanpaPerpanjang = document.createElement('button');
+      btnTanpaPerpanjang.type = 'button';
+      btnTanpaPerpanjang.id = 'modalBtnHapusTanpaPerpanjang';
+      btnTanpaPerpanjang.className = 'btn btn-amber btn-sm';
+      btnTanpaPerpanjang.textContent = 'Hapus Saja (Tanpa Perpanjang)';
+      btnOk.parentNode.insertBefore(btnTanpaPerpanjang, btnOk);
+    }
+    const bersihkanTombolEkstra = () => {
+      const extra = document.getElementById('modalBtnHapusTanpaPerpanjang');
+      if (extra) extra.remove();
+    };
+    const eksekusiHapus = (isAutoPerpanjang) => {
+      bersihkanTombolEkstra();
+      toggleHiddenSafe('modalConfirmBackdrop', true);
+      google.script.run.withSuccessHandler(function(r) {
+        alert(r.message);
+        if (r.success) muatMasterPosIplDashboard();
+      }).hapusMasterPosIPLAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, item.rowNum, isAutoPerpanjang);
+    };
+    if (btnTanpaPerpanjang) {
+      btnTanpaPerpanjang.onclick = function() { eksekusiHapus(false); };
+    }
+    modalConfirmCallback = function() {
+      eksekusiHapus(true);
+      return false;
+    };
+    if (btnCancel) {
+      const origCancel = btnCancel.onclick;
+      btnCancel.onclick = function() {
+        bersihkanTombolEkstra();
+        tutupModalKonfirmasi(false);
+        btnCancel.onclick = origCancel;
+      };
+    }
+    toggleHiddenSafe('modalConfirmBackdrop', false);
+  }
   function submitMasterPosIplAdmin() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     const obj = {
@@ -515,19 +537,15 @@
       hunianScope: document.getElementById('posIplScopeSelect')?.value || 'SEMUA',
       nominalDefault: document.getElementById('posIplNominalInput')?.value.trim() || '0',
       periodeMulai: document.getElementById('posIplMulaiInput')?.value.trim() || '',
-      periodeSelesai: document.getElementById('posIplSelesaiInput')?.value.trim() || '12/2099',
+      periodeSelesai: document.getElementById('posIplSelesaiInput')?.value.trim() || '12/9999',
       statusAktif: 'YA'
     };
     const btn = document.getElementById('btnSimpanMasterPosIpl');
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-
     google.script.run.withSuccessHandler(function(res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Simpan Pos / Tarif IPL'; }
       tampilkanNotifikasi(res.message);
-      if (res.success) {
-        resetFormMasterPosIpl();
-        muatMasterPosIplDashboard();
-      }
+      if (res.success) { resetFormMasterPosIpl(); muatMasterPosIplDashboard(); }
     }).simpanMasterPosIPLAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, obj);
   }
 
@@ -542,34 +560,28 @@
     const tbody = document.getElementById('lapTableBody');
     if (!tbody) return;
     tbody.innerHTML = '';
-
     if (filtered.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td'); td.colSpan = 7; td.style.textAlign = 'center';
       td.textContent = 'Tidak ada laporan warga.';
       tr.appendChild(td); tbody.appendChild(tr); return;
     }
-
     filtered.forEach(item => {
       const tr = document.createElement('tr');
       const td1 = document.createElement('td'); td1.textContent = item.idLap + '\n' + item.waktu;
       const td2 = document.createElement('td'); td2.textContent = item.nama + '\n(Blok ' + item.blok + '-' + item.noRumah + ')';
       const td3 = document.createElement('td'); td3.textContent = item.kategori;
-
       const td4 = document.createElement('td'); td4.textContent = item.isi;
       if (item.linkFoto) {
         const br = document.createElement('br');
         const a = document.createElement('a'); a.href = item.linkFoto; a.target = '_blank'; a.textContent = 'Lihat Foto';
         td4.appendChild(br); td4.appendChild(a);
       }
-
       const td5 = document.createElement('td');
       const sp = document.createElement('span');
       sp.className = 'badge ' + (item.status === 'Selesai' ? 'bg-ok' : (item.status === 'Sedang Ditindaklanjuti' ? 'bg-wait' : 'bg-no'));
       sp.textContent = item.status; td5.appendChild(sp);
-
       const td6 = document.createElement('td'); td6.textContent = (item.hasil || '-') + '\n' + (item.petugas || '');
-
       const td7 = document.createElement('td');
       if (item.canHandle) {
         const bProses = document.createElement('button'); bProses.type = 'button'; bProses.className = 'btn btn-amber btn-sm'; bProses.textContent = 'Proses';
@@ -592,13 +604,11 @@
       } else {
         td7.textContent = 'Bidang Terkait';
       }
-
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
       tr.appendChild(td5); tr.appendChild(td6); tr.appendChild(td7);
       tbody.appendChild(tr);
     });
   }
-
   function filterTabelInv() {
     const q = (document.getElementById('filterInvSearch')?.value || '').toLowerCase();
     const st = document.getElementById('filterInvStatus')?.value || 'ALL';
@@ -610,14 +620,12 @@
     const tbody = document.getElementById('invTableBody');
     if (!tbody) return;
     tbody.innerHTML = '';
-
     if (filtered.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td'); td.colSpan = 7; td.style.textAlign = 'center';
       td.textContent = 'Tidak ada data peminjaman inventaris.';
       tr.appendChild(td); tbody.appendChild(tr); return;
     }
-
     filtered.forEach(item => {
       const tr = document.createElement('tr');
       const td1 = document.createElement('td'); td1.textContent = item.idPinjam + '\n' + item.waktu;
@@ -625,12 +633,10 @@
       const td3 = document.createElement('td'); td3.textContent = item.barang + ' (' + item.jumlah + ' unit)';
       const td4 = document.createElement('td'); td4.textContent = item.tglMulai + ' s/d ' + item.tglSelesai;
       const td5 = document.createElement('td'); td5.textContent = item.keperluan;
-
       const td6 = document.createElement('td');
       const sp = document.createElement('span');
       sp.className = 'badge ' + (item.status === 'Sudah Dikembalikan' ? 'bg-ok' : (item.status === 'Ditolak' ? 'bg-no' : 'bg-wait'));
       sp.textContent = item.status; td6.appendChild(sp);
-
       const td7 = document.createElement('td');
       if (currentAdminPerm.canInventaris) {
         if (item.status === 'Menunggu Persetujuan') {
@@ -667,7 +673,6 @@
       } else {
         td7.textContent = item.catatan || '-';
       }
-
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
       tr.appendChild(td5); tr.appendChild(td6); tr.appendChild(td7);
       tbody.appendChild(tr);
@@ -684,7 +689,6 @@
       td.textContent = 'Tidak ada antrean pengajuan perubahan data warga.';
       tr.appendChild(td); tbody.appendChild(tr); return;
     }
-
     list.forEach(item => {
       const tr = document.createElement('tr');
       const td1 = document.createElement('td'); td1.textContent = item.idPengajuan + '\n' + item.waktu;
@@ -692,7 +696,6 @@
       const td3 = document.createElement('td'); td3.textContent = (item.namaPengaju || '-') + '\n(KK: ' + item.nomorKK + ')';
       const td4 = document.createElement('td'); td4.textContent = item.ringkasan;
       const td5 = document.createElement('td');
-
       const bAcc = document.createElement('button'); bAcc.type = 'button'; bAcc.className = 'btn btn-green btn-sm'; bAcc.textContent = 'Setujui & Terapkan';
       bAcc.onclick = () => {
         tampilkanKonfirmasi('Setujui pengajuan perubahan data ' + item.idPengajuan + ' (Blok ' + item.blok + '-' + item.noRumah + ')?', function() {
@@ -701,7 +704,6 @@
           }).verifikasiUpdateDataWarga(sesiPortalAktif.nik, sesiPortalAktif.pin, item.idPengajuan, 'Disetujui', '');
         }, 'Ya, Setujui', 'btn-green');
       };
-
       const bRej = document.createElement('button'); bRej.type = 'button'; bRej.className = 'btn btn-red btn-sm'; bRej.style.marginLeft = '4px'; bRej.textContent = 'Tolak';
       bRej.onclick = () => {
         tampilkanInputModal('Tolak Pengajuan Warga', 'Alasan penolakan pengajuan ' + item.idPengajuan + ':', 'Contoh: Foto KK kurang jelas', true, function(alasan) {
@@ -710,42 +712,36 @@
           }).verifikasiUpdateDataWarga(sesiPortalAktif.nik, sesiPortalAktif.pin, item.idPengajuan, 'Ditolak', alasan);
         });
       };
-
       td5.appendChild(bAcc); td5.appendChild(bRej);
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4); tr.appendChild(td5);
       tbody.appendChild(tr);
     });
   }
-
   function filterTabelWarga() {
     const q = (document.getElementById('filterSearch')?.value || '').toLowerCase();
-    const h = document.getElementById('filterHunian')?.value || '';
+    const h = (document.getElementById('filterHunian')?.value || '').trim().toLowerCase();
     const u = document.getElementById('filterUsia')?.value || 'ALL';
-
     const filtered = rawDashWarga.filter(item => {
-      const matchHunian = !h || item.hunian === h;
+      const itemHunian = String(item.hunian || '').trim().toLowerCase();
+      const matchHunian = !h || itemHunian === h;
       const matchUsia = (u === 'ALL') || (u === 'BALITA' && item.hasBalita) || (u === 'LANSIA' && item.hasLansia);
       const angText = (item.anggota || new Array()).map(a => a.nama + ' ' + a.nik + ' ' + (a.pekerjaan || '')).join(' ');
       const matchText = (item.blok + '-' + item.noRumah + ' ' + item.nomorKK + ' ' + item.nama + ' ' + angText).toLowerCase().includes(q);
       return matchHunian && matchUsia && matchText;
     });
-
     const tbody = document.getElementById('dashTableBody');
     if (!tbody) return;
     tbody.innerHTML = '';
-
     if (filtered.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td'); td.colSpan = 5; td.style.textAlign = 'center';
       td.textContent = 'Tidak ada data warga sesuai filter.';
       tr.appendChild(td); tbody.appendChild(tr); return;
     }
-
     filtered.forEach(item => {
       const tr = document.createElement('tr');
       const td1 = document.createElement('td'); td1.textContent = 'Blok ' + item.blok + '-' + item.noRumah;
       const td2 = document.createElement('td'); td2.textContent = item.nomorKKTampil || item.nomorKK;
-
       const td3 = document.createElement('td');
       td3.innerHTML = '<strong>' + item.nama + '</strong><br><span class="hint">' + item.hunian + '</span>';
       if (item.linkKK && (currentAdminPerm.canWarga || currentAdminPerm.canDokumenWarga)) {
@@ -753,7 +749,6 @@
         const a = document.createElement('a'); a.href = item.linkKK; a.target = '_blank'; a.textContent = '📄 Dokumen KK/KTP';
         td3.appendChild(br); td3.appendChild(a);
       }
-
       const td4 = document.createElement('td');
       if (!item.anggota || item.anggota.length === 0) {
         td4.textContent = '-';
@@ -771,7 +766,6 @@
           td4.appendChild(div);
         });
       }
-
       const td5 = document.createElement('td');
       if (currentAdminPerm.canBantuWarga) {
         const bEdit = document.createElement('button'); bEdit.type = 'button'; bEdit.className = 'btn btn-blue btn-sm'; bEdit.textContent = 'Edit Data';
@@ -791,7 +785,6 @@
         td5.appendChild(bPin);
       }
       if (!currentAdminPerm.canBantuWarga && !currentAdminPerm.canWarga) td5.textContent = '-';
-
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4); tr.appendChild(td5);
       tbody.appendChild(tr);
     });
@@ -806,34 +799,25 @@
       }).resetPinWargaOlehAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, targetNik, targetHp, targetNoKK, namaWarga, pinBaru);
     });
   }
-
   let isCalonAdminWargaTerdaftar = false;
   let timerCekCalonAdmin = null;
-
   function aturTampilanFieldPinAdmin(isWarga, isEditNonWarga) {
     isCalonAdminWargaTerdaftar = Boolean(isWarga);
     const inpPin = document.getElementById('admFormPin');
     const lblPin = document.getElementById('lblAdmFormPin');
     const hintPin = document.getElementById('hintAdmFormPin');
     if (!inpPin) return;
-
     if (isWarga) {
-      inpPin.type = 'password';
-      inpPin.value = '******';
-      inpPin.disabled = true;
-      inpPin.required = false;
+      inpPin.type = 'password'; inpPin.value = '******'; inpPin.disabled = true; inpPin.required = false;
       if (lblPin) lblPin.textContent = 'PIN Keamanan (Otomatis Ikut PIN Warga)';
       if (hintPin) {
         hintPin.style.color = '#0f5132';
         hintPin.textContent = '🔒 Terhubung dengan PIN Warga. Ubah PIN lewat tab "Ubah PIN" atau tombol "Reset PIN" di sub-tab Kependudukan.';
       }
     } else {
-      inpPin.type = 'text';
-      inpPin.disabled = false;
+      inpPin.type = 'text'; inpPin.disabled = false;
       if (isEditNonWarga) {
-        inpPin.value = '';
-        inpPin.placeholder = 'Kosongkan jika tidak ubah PIN';
-        inpPin.required = false;
+        inpPin.value = ''; inpPin.placeholder = 'Kosongkan jika tidak ubah PIN'; inpPin.required = false;
         if (lblPin) lblPin.textContent = 'PIN Awal Pengurus (6 Digit Angka)';
         if (hintPin) {
           hintPin.style.color = '#6c757d';
@@ -841,8 +825,7 @@
         }
       } else {
         if (inpPin.value === '******') inpPin.value = '';
-        inpPin.placeholder = 'Wajib 6 digit angka';
-        inpPin.required = true;
+        inpPin.placeholder = 'Wajib 6 digit angka'; inpPin.required = true;
         if (lblPin) lblPin.textContent = 'PIN Awal Pengurus (6 Digit Angka) *';
         if (hintPin) {
           hintPin.style.color = '#842029';
@@ -851,65 +834,39 @@
       }
     }
   }
-
   function cekOtomatisPinCalonAdmin() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     clearTimeout(timerCekCalonAdmin);
-
     const nikVal = document.getElementById('admFormNik')?.value.trim() || '';
     const hpVal = document.getElementById('admFormHp')?.value.trim() || '';
     const queryId = nikVal.length === 16 ? nikVal : (hpVal.length >= 10 ? hpVal : '');
-
     if (!queryId) {
       const isEdit = parseInt(document.getElementById('admFormRowNum')?.value || '-1', 10) > 1;
       aturTampilanFieldPinAdmin(false, isEdit);
       return;
     }
-
     const hintPin = document.getElementById('hintAdmFormPin');
-    if (hintPin) {
-      hintPin.style.color = '#0d6efd';
-      hintPin.textContent = '⏳ Memeriksa data NIK/HP di database...';
-    }
-
+    if (hintPin) { hintPin.style.color = '#0d6efd'; hintPin.textContent = '⏳ Memeriksa data NIK/HP di database...'; }
     timerCekCalonAdmin = setTimeout(function() {
-      google.script.run
-        .withSuccessHandler(function(res) {
-          console.log('Hasil cekStatusWargaUntukCalonAdmin:', res);
-          if (!res || !res.success) {
-            if (hintPin) {
-              hintPin.style.color = '#dc3545';
-              hintPin.textContent = 'Error: ' + (res ? res.message : 'Respon kosong dari server');
-            }
-            return;
-          }
-
-          const isEditRow = parseInt(document.getElementById('admFormRowNum')?.value || '-1', 10) > 1;
-          if (res.isWarga) {
+      google.script.run.withSuccessHandler(function(res) {
+        if (!res || !res.success) return;
+        const isEditRow = parseInt(document.getElementById('admFormRowNum')?.value || '-1', 10) > 1;
+        if (res.isWarga) {
+          if (res.nik && nikVal.length !== 16) setValSafe('admFormNik', res.nik);
+          if (res.noHp) setValSafe('admFormHp', res.noHp);
+          if (res.nama) setValSafe('admFormNama', res.nama);
+          aturTampilanFieldPinAdmin(true, false);
+        } else {
+          if (res.terdataDiKependudukan || res.alreadyAdmin) {
             if (res.nik && nikVal.length !== 16) setValSafe('admFormNik', res.nik);
             if (res.noHp) setValSafe('admFormHp', res.noHp);
             if (res.nama) setValSafe('admFormNama', res.nama);
-            aturTampilanFieldPinAdmin(true, false);
-          } else {
-            if (res.terdataDiKependudukan || res.alreadyAdmin) {
-              if (res.nik && nikVal.length !== 16) setValSafe('admFormNik', res.nik);
-              if (res.noHp) setValSafe('admFormHp', res.noHp);
-              if (res.nama) setValSafe('admFormNama', res.nama);
-            }
-            aturTampilanFieldPinAdmin(false, isEditRow || Boolean(res.alreadyAdmin));
           }
-        })
-        .withFailureHandler(function(err) {
-          console.error('Gagal panggil server:', err);
-          if (hintPin) {
-            hintPin.style.color = '#dc3545';
-            hintPin.textContent = 'Gagal panggil server: ' + (err && err.message ? err.message : err);
-          }
-        })
-        .cekStatusWargaUntukCalonAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, queryId);
+          aturTampilanFieldPinAdmin(false, isEditRow || Boolean(res.alreadyAdmin));
+        }
+      }).cekStatusWargaUntukCalonAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, queryId);
     }, 300);
   }
-
   function renderTabelAdmin(list) {
     const tbody = document.getElementById('adminListTableBody');
     if (!tbody) return;
@@ -922,7 +879,6 @@
       const td4 = document.createElement('td');
       const sp = document.createElement('span'); sp.className = 'badge ' + (adm.status === 'AKTIF' ? 'bg-ok' : 'bg-no'); sp.textContent = adm.status;
       td4.appendChild(sp);
-
       const td5 = document.createElement('td');
       const bEdit = document.createElement('button'); bEdit.type = 'button'; bEdit.className = 'btn btn-blue btn-sm'; bEdit.textContent = 'Edit';
       bEdit.onclick = () => {
@@ -945,12 +901,10 @@
         }, 'Ya, Hapus', 'btn-red');
       };
       td5.appendChild(bEdit); td5.appendChild(bDel);
-
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4); tr.appendChild(td5);
       tbody.appendChild(tr);
     });
   }
-
   function resetFormAdmin() {
     setValSafe('admFormRowNum', '-1');
     ['admFormNik', 'admFormHp', 'admFormNama', 'admFormJabatan', 'admFormPin'].forEach(id => setValSafe(id, ''));
@@ -958,32 +912,26 @@
     document.querySelectorAll('.chk-adm-role').forEach(cb => { cb.checked = false; });
     aturTampilanFieldPinAdmin(false, false);
   }
-
   function submitFormAdmin() {
     if (!sesiPortalAktif) return;
     const selectedRoles = new Array();
     document.querySelectorAll('.chk-adm-role:checked').forEach(cb => selectedRoles.push(cb.value));
     if (selectedRoles.length === 0) { alert('Pilih minimal 1 Role / Hak Akses pengurus.'); return; }
-
     const isEditMode = parseInt(document.getElementById('admFormRowNum')?.value || '-1', 10) > 1;
     const rawPinVal = isCalonAdminWargaTerdaftar ? '' : (document.getElementById('admFormPin')?.value.trim() || '');
-
     if (!isCalonAdminWargaTerdaftar && !isEditMode && !/^\d{6}$/.test(rawPinVal)) {
       alert('Calon pengurus belum terdaftar sebagai warga. PIN awal wajib diisi 6 digit angka.');
       return;
     }
-
     const admObj = {
       rowNum: document.getElementById('admFormRowNum')?.value || '-1',
       nik: document.getElementById('admFormNik')?.value.trim() || '',
       noHp: document.getElementById('admFormHp')?.value.trim() || '',
       nama: document.getElementById('admFormNama')?.value.trim() || '',
       jabatan: document.getElementById('admFormJabatan')?.value.trim() || '',
-      pin: rawPinVal,
-      status: document.getElementById('admFormStatus')?.value || 'AKTIF',
+      pin: rawPinVal, status: document.getElementById('admFormStatus')?.value || 'AKTIF',
       role: selectedRoles.join(', ')
     };
-
     const btn = document.getElementById('btnSimpanAdmin');
     btn.disabled = true; btn.textContent = 'Menyimpan...';
     google.script.run.withSuccessHandler(function(res) {
@@ -999,10 +947,8 @@
     const blok = document.getElementById('exportBlok')?.value || '';
     const bulan = document.getElementById('exportBulan')?.value || '';
     const tahun = document.getElementById('exportTahun')?.value || '';
-
     const btn = document.getElementById('btnExportCsv');
     btn.disabled = true; btn.textContent = 'Menyiapkan CSV...';
-
     google.script.run.withSuccessHandler(function(res) {
       btn.disabled = false; btn.textContent = 'Unduh CSV';
       if (!res || !res.success) { alert(res ? res.message : 'Gagal membuat CSV.'); return; }
@@ -1013,13 +959,9 @@
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }).exportDataRekap(sesiPortalAktif.nik, sesiPortalAktif.pin, {
-      jenis: jenis,
-      blok: blok,
-      bulan: bulan,
-      tahun: tahun
+      jenis: jenis, blok: blok, bulan: bulan, tahun: tahun
     });
   }
-
   function resetFormMasterInventaris() {
     setValSafe('invMasterEditRowNum', '-1');
     setValSafe('invMasterKodeInput', '');
@@ -1027,7 +969,6 @@
     setValSafe('invMasterStokAwalInput', '');
     setValSafe('invMasterKetInput', '');
   }
-
   function muatMasterInventarisDashboard() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     google.script.run.withSuccessHandler(function(res) {
@@ -1040,20 +981,11 @@
         td.textContent = 'Belum ada data barang di MasterInventaris.';
         tr.appendChild(td); tbody.appendChild(tr); return;
       }
-
       res.list.forEach(item => {
         const tr = document.createElement('tr');
-        [
-          item.kode || '-',
-          item.nama,
-          item.stokAwal + ' unit',
-          item.stokDipinjam + ' unit',
-          item.stokTotal + ' unit',
-          item.ket || '-'
-        ].forEach(txt => {
+        [item.kode || '-', item.nama, item.stokAwal + ' unit', item.stokDipinjam + ' unit', item.stokTotal + ' unit', item.ket || '-'].forEach(txt => {
           const td = document.createElement('td'); td.textContent = txt; tr.appendChild(td);
         });
-
         const tdAksi = document.createElement('td');
         const btnEdit = document.createElement('button');
         btnEdit.type = 'button'; btnEdit.className = 'btn btn-blue btn-sm'; btnEdit.textContent = 'Edit';
@@ -1064,7 +996,6 @@
           setValSafe('invMasterStokAwalInput', String(item.stokAwal));
           setValSafe('invMasterKetInput', item.ket);
         };
-
         const btnHapus = document.createElement('button');
         btnHapus.type = 'button'; btnHapus.className = 'btn btn-red btn-sm'; btnHapus.style.marginLeft = '4px'; btnHapus.textContent = 'Hapus';
         btnHapus.onclick = function() {
@@ -1075,38 +1006,27 @@
             }).hapusMasterInventarisAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, item.rowNum);
           }, 'Ya, Hapus', 'btn-red');
         };
-
-        tdAksi.appendChild(btnEdit);
-        tdAksi.appendChild(btnHapus);
-        tr.appendChild(tdAksi);
-        tbody.appendChild(tr);
+        tdAksi.appendChild(btnEdit); tdAksi.appendChild(btnHapus);
+        tr.appendChild(tdAksi); tbody.appendChild(tr);
       });
     }).getAllMasterInventarisAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin);
   }
-
   function submitMasterInventarisAdmin() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     const obj = {
       rowNum: document.getElementById('invMasterEditRowNum')?.value || '-1',
-      kode: document.getElementById('invMasterKodeInput')?.value.trim() || '',
       nama: document.getElementById('invMasterNamaInput')?.value.trim() || '',
       stokAwal: document.getElementById('invMasterStokAwalInput')?.value.trim() || '0',
       ket: document.getElementById('invMasterKetInput')?.value.trim() || 'Tersedia'
     };
-
     const btn = document.getElementById('btnSimpanMasterInv');
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-
     google.script.run.withSuccessHandler(function(res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Simpan Barang Inventaris'; }
       alert(res.message);
-      if (res.success) {
-        resetFormMasterInventaris();
-        muatMasterInventarisDashboard();
-      }
+      if (res.success) { resetFormMasterInventaris(); muatMasterInventarisDashboard(); }
     }).simpanMasterInventarisAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, obj);
   }
-
   function resetFormMasterBlok() {
     setValSafe('blokMasterEditRowNum', '-1');
     setValSafe('blokMasterNamaInput', '');
@@ -1114,7 +1034,6 @@
     setValSafe('blokMasterMaxInput', '50');
     setValSafe('blokMasterKetInput', '');
   }
-
   function muatMasterBlokDashboard() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     google.script.run.withSuccessHandler(function(res) {
@@ -1127,18 +1046,11 @@
         td.textContent = 'Belum ada data blok di MasterBlok.';
         tr.appendChild(td); tbody.appendChild(tr); return;
       }
-
       res.list.forEach(item => {
         const tr = document.createElement('tr');
-        [
-          'Blok ' + item.blok,
-          String(item.min).padStart(2, '0'),
-          String(item.max).padStart(2, '0'),
-          item.ket || '-'
-        ].forEach(txt => {
+        ['Blok ' + item.blok, String(item.min).padStart(2, '0'), String(item.max).padStart(2, '0'), item.ket || '-'].forEach(txt => {
           const td = document.createElement('td'); td.textContent = txt; tr.appendChild(td);
         });
-
         const tdAksi = document.createElement('td');
         const btnEdit = document.createElement('button');
         btnEdit.type = 'button'; btnEdit.className = 'btn btn-blue btn-sm'; btnEdit.textContent = 'Edit';
@@ -1149,11 +1061,10 @@
           setValSafe('blokMasterMaxInput', String(item.max));
           setValSafe('blokMasterKetInput', item.ket);
         };
-
         const btnHapus = document.createElement('button');
         btnHapus.type = 'button'; btnHapus.className = 'btn btn-red btn-sm'; btnHapus.style.marginLeft = '4px'; btnHapus.textContent = 'Hapus';
         btnHapus.onclick = function() {
-          tampilkanKonfirmasi('Yakin menghapus Blok "' + item.blok + '" dari MasterBlok?', function() {
+          tampilkanKonfirmasi('Yakin menghapus rentang Blok "' + item.blok + '" (' + item.min + '–' + item.max + ') dari MasterBlok?', function() {
             google.script.run.withSuccessHandler(function(r) {
               alert(r.message);
               if (r.success) {
@@ -1163,15 +1074,11 @@
             }).hapusMasterBlokAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, item.rowNum);
           }, 'Ya, Hapus', 'btn-red');
         };
-
-        tdAksi.appendChild(btnEdit);
-        tdAksi.appendChild(btnHapus);
-        tr.appendChild(tdAksi);
-        tbody.appendChild(tr);
+        tdAksi.appendChild(btnEdit); tdAksi.appendChild(btnHapus);
+        tr.appendChild(tdAksi); tbody.appendChild(tr);
       });
     }).getAllMasterBlokAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin);
   }
-
   function submitMasterBlokAdmin() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     const obj = {
@@ -1181,10 +1088,8 @@
       max: document.getElementById('blokMasterMaxInput')?.value.trim() || '1',
       ket: document.getElementById('blokMasterKetInput')?.value.trim() || ''
     };
-
     const btn = document.getElementById('btnSimpanMasterBlok');
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-
     google.script.run.withSuccessHandler(function(res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Simpan Master Blok'; }
       alert(res.message);
@@ -1196,7 +1101,6 @@
     }).simpanMasterBlokAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, obj);
   }
 
-  // === KELOLA ATURAN DENDA IPL ===
   function muatPengaturanDendaIplDashboard() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     google.script.run.withSuccessHandler(function(res) {
@@ -1206,7 +1110,6 @@
       setValSafe('dendaIplTipeSelect', res.tipe || 'FIX');
     }).getPengaturanDendaIPLAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin);
   }
-
   function submitPengaturanDendaIplAdmin() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
     const obj = {
@@ -1214,45 +1117,30 @@
       batasBulan: document.getElementById('dendaIplBatasBulanInput')?.value.trim() || '0',
       tipe: document.getElementById('dendaIplTipeSelect')?.value || 'FIX'
     };
-
     const btn = document.getElementById('btnSimpanDendaIpl');
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-
     google.script.run.withSuccessHandler(function(res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Simpan Aturan Denda'; }
       alert(res.message);
     }).simpanPengaturanDendaIPLAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, obj);
   }
-
-  // === KELOLA KATEGORI ADUAN WARGA ===
   let daftarBidangLaporanCached = new Array();
-
   function renderCheckboxBidangLaporan(selectedStr) {
     const wrap = document.getElementById('lapMasterBidangContainer');
     if (!wrap) return;
     wrap.innerHTML = '';
-
-    const selectedArr = String(selectedStr || 'ALL')
-      .split(',')
-      .map(s => s.trim().toUpperCase())
-      .filter(Boolean);
+    const selectedArr = String(selectedStr || 'ALL').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
     const isAllChecked = selectedArr.includes('ALL');
-
     const buatItemCheckbox = (val, labelText, isAllBox) => {
       const lbl = document.createElement('label');
       lbl.style.cssText = 'display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid #ced4da; padding:6px 10px; border-radius:6px; cursor:pointer; font-weight:normal; margin:0; font-size:12.5px;';
       const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = isAllBox ? 'chk-lap-bidang-all' : 'chk-lap-bidang';
-      cb.value = val;
-      cb.style.width = 'auto';
-
+      cb.type = 'checkbox'; cb.className = isAllBox ? 'chk-lap-bidang-all' : 'chk-lap-bidang';
+      cb.value = val; cb.style.width = 'auto';
       if (isAllBox) {
         cb.checked = isAllChecked;
         cb.onchange = function() {
-          if (this.checked) {
-            document.querySelectorAll('.chk-lap-bidang').forEach(x => { x.checked = false; });
-          }
+          if (this.checked) document.querySelectorAll('.chk-lap-bidang').forEach(x => { x.checked = false; });
         };
       } else {
         cb.checked = !isAllChecked && selectedArr.includes(val);
@@ -1263,31 +1151,22 @@
           }
         };
       }
-
-      lbl.appendChild(cb);
-      lbl.appendChild(document.createTextNode(labelText));
+      lbl.appendChild(cb); lbl.appendChild(document.createTextNode(labelText));
       wrap.appendChild(lbl);
     };
-
     buatItemCheckbox('ALL', 'ALL (Semua Pengurus)', true);
-    (daftarBidangLaporanCached || new Array()).forEach(b => {
-      buatItemCheckbox(b, b, false);
-    });
+    (daftarBidangLaporanCached || new Array()).forEach(b => buatItemCheckbox(b, b, false));
   }
-
   function resetFormMasterLaporan() {
     setValSafe('lapMasterEditRowNum', '-1');
     setValSafe('lapMasterJenisInput', '');
     renderCheckboxBidangLaporan('ALL');
   }
-
   function muatMasterLaporanDashboard() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
-
     google.script.run.withSuccessHandler(function(bidangList) {
       daftarBidangLaporanCached = bidangList || new Array();
       renderCheckboxBidangLaporan('ALL');
-
       google.script.run.withSuccessHandler(function(res) {
         const tbody = document.getElementById('tbodyMasterLapAdmin');
         if (!tbody) return;
@@ -1298,13 +1177,9 @@
           td.textContent = 'Belum ada kategori laporan di MasterLaporan.';
           tr.appendChild(td); tbody.appendChild(tr); return;
         }
-
         res.list.forEach(item => {
           const tr = document.createElement('tr');
-          [item.jenis, item.bidang].forEach(txt => {
-            const td = document.createElement('td'); td.textContent = txt; tr.appendChild(td);
-          });
-
+          [item.jenis, item.bidang].forEach(txt => { const td = document.createElement('td'); td.textContent = txt; tr.appendChild(td); });
           const tdAksi = document.createElement('td');
           const btnEdit = document.createElement('button');
           btnEdit.type = 'button'; btnEdit.className = 'btn btn-blue btn-sm'; btnEdit.textContent = 'Edit';
@@ -1313,7 +1188,6 @@
             setValSafe('lapMasterJenisInput', item.jenis);
             renderCheckboxBidangLaporan(item.bidang);
           };
-
           const btnHapus = document.createElement('button');
           btnHapus.type = 'button'; btnHapus.className = 'btn btn-red btn-sm'; btnHapus.style.marginLeft = '4px'; btnHapus.textContent = 'Hapus';
           btnHapus.onclick = function() {
@@ -1327,41 +1201,26 @@
               }).hapusMasterLaporanAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, item.rowNum);
             }, 'Ya, Hapus', 'btn-red');
           };
-
-          tdAksi.appendChild(btnEdit);
-          tdAksi.appendChild(btnHapus);
-          tr.appendChild(tdAksi);
-          tbody.appendChild(tr);
+          tdAksi.appendChild(btnEdit); tdAksi.appendChild(btnHapus);
+          tr.appendChild(tdAksi); tbody.appendChild(tr);
         });
       }).getAllMasterLaporanAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin);
     }).getDaftarBidangLaporanTersedia();
   }
-
   function submitMasterLaporanAdmin() {
     if (!sesiPortalAktif || !sesiPortalAktif.isAdmin) return;
-
     const selectedBidang = new Array();
     const cbAll = document.querySelector('.chk-lap-bidang-all');
-    if (cbAll && cbAll.checked) {
-      selectedBidang.push('ALL');
-    } else {
-      document.querySelectorAll('.chk-lap-bidang:checked').forEach(cb => selectedBidang.push(cb.value));
-    }
-
-    if (selectedBidang.length === 0) {
-      alert('Pilih minimal 1 Bidang Penanggung Jawab (atau centang ALL).');
-      return;
-    }
-
+    if (cbAll && cbAll.checked) selectedBidang.push('ALL');
+    else document.querySelectorAll('.chk-lap-bidang:checked').forEach(cb => selectedBidang.push(cb.value));
+    if (selectedBidang.length === 0) { alert('Pilih minimal 1 Bidang Penanggung Jawab (atau centang ALL).'); return; }
     const obj = {
       rowNum: document.getElementById('lapMasterEditRowNum')?.value || '-1',
       jenis: document.getElementById('lapMasterJenisInput')?.value.trim() || '',
       bidang: selectedBidang.join(', ')
     };
-
     const btn = document.getElementById('btnSimpanMasterLap');
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-
     google.script.run.withSuccessHandler(function(res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Simpan Kategori'; }
       alert(res.message);
@@ -1372,17 +1231,10 @@
       }
     }).simpanMasterLaporanAdmin(sesiPortalAktif.nik, sesiPortalAktif.pin, obj);
   }
-
-  // Pasang pemantau otomatis untuk input NIK & No HP Calon Pengurus
   document.addEventListener('keyup', function(e) {
-    if (e.target && (e.target.id === 'admFormNik' || e.target.id === 'admFormHp')) {
-      cekOtomatisPinCalonAdmin();
-    }
+    if (e.target && (e.target.id === 'admFormNik' || e.target.id === 'admFormHp')) cekOtomatisPinCalonAdmin();
   });
-
   document.addEventListener('change', function(e) {
-    if (e.target && (e.target.id === 'admFormNik' || e.target.id === 'admFormHp')) {
-      cekOtomatisPinCalonAdmin();
-    }
+    if (e.target && (e.target.id === 'admFormNik' || e.target.id === 'admFormHp')) cekOtomatisPinCalonAdmin();
   });
 </script>

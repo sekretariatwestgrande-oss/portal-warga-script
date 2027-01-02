@@ -8,6 +8,12 @@
     </div>
   </div>
 
+  <!-- PEMILIH UNIT RUMAH DI TAB IPL (Jika Warga Memiliki > 1 Rumah) -->
+  <div id="iplMultiRumahSelectorBox" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; padding:12px; border-radius:8px; margin-bottom:14px;">
+    <label style="color:#664d03; margin-bottom:6px;">🏠 Akun Anda Terhubung dengan Beberapa Unit Rumah — Pilih Unit untuk Pembayaran IPL:</label>
+    <select id="selectUnitRumahIpl" style="width:100%;" onchange="pilihUnitRumahIplTerpilih()"></select>
+  </div>
+
   <!-- NOTIFIKASI RUMAH DISEWAKAN (KHUSUS PEMILIK NON-DOMISILI) -->
   <div id="iplSewaNoticeBox" class="hidden" style="background:#cff4fc; border:1px solid #b6effb; color:#055160; padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px;">
     <strong>ℹ️ Informasi Kewajiban IPL Unit Disewakan:</strong>
@@ -22,15 +28,17 @@
         <label>Jenis Pembayaran IPL *</label>
         <select id="iplJenisBayar" onchange="onJenisBayarIplChange()" required>
           <option value="RUTIN">Iuran Rutin Bulanan (Wajib Sesuai Hunian)</option>
+          <option value="WAJIB">Iuran Wajib Khusus / Denda Kegiatan (mis. Denda Kerja Bakti)</option>
           <option value="INSIDENTIL">Iuran Insidentil (Periode Tertentu, mis. 17 Agustus / THR)</option>
           <option value="SUKARELA">Iuran Sukarela / Non-Wajib (Iuran Sampah Non-Domisili / Donasi)</option>
         </select>
       </div>
       <div class="col hidden" id="wrapPilihPosInsidentil">
-        <label>Pilih Pos Iuran Insidentil *</label>
+        <label id="lblPilihPosInsidentil">Pilih Pos Iuran Insidentil *</label>
         <select id="iplPosInsidentilSelect" onchange="onPosInsidentilChange()"></select>
       </div>
     </div>
+
 
     <div class="row">
       <div class="col">
@@ -130,8 +138,17 @@
   <!-- RIWAYAT PEMBAYARAN IPL -->
   <div id="boxRiwayatIplWarga" style="margin-top:20px; border-top:2px solid #dee2e6; padding-top:14px;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-      <strong style="font-size:14px; color:#0d6efd;">Riwayat Pembayaran &amp; Saldo IPL Rumah</strong>
+      <strong style="font-size:14px; color:#0d6efd;">Riwayat Pembayaran &amp; Rincian IPL Terbayar</strong>
       <button type="button" class="btn btn-blue btn-sm" onclick="muatRiwayatIplWarga()">🔄 Muat Ulang Riwayat</button>
+    </div>
+    <div class="filter-bar">
+      <input type="text" id="filterRiwayatIplPeriode" placeholder="Filter Periode (mis. 07/2026) / Pos..." oninput="renderTabelRiwayatIplWarga()">
+      <select id="filterRiwayatIplStatus" onchange="renderTabelRiwayatIplWarga()">
+        <option value="ALL" selected>Semua Status</option>
+        <option value="Terverifikasi">Terverifikasi</option>
+        <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+        <option value="Ditolak">Ditolak</option>
+      </select>
     </div>
     <div class="table-wrap">
       <table>

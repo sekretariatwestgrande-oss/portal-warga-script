@@ -108,9 +108,13 @@ function normalisasiNoRumah_(noRumah) {
   return clean.toUpperCase();
 }
 
-function cocokRumah_(blokA, rumahA, blokB, rumahB) {
-  return String(blokA || '').trim().toUpperCase() === String(blokB || '').trim().toUpperCase() &&
-         normalisasiNoRumah_(rumahA) === normalisasiNoRumah_(rumahB);
+function cocokRumah_(b1, r1, b2, r2) {
+  const blok1 = String(b1 || '').trim().toUpperCase();
+  const blok2 = String(b2 || '').trim().toUpperCase();
+  const rmh1 = normalisasiNoRumah_(r1);
+  const rmh2 = normalisasiNoRumah_(r2);
+  if (!blok1 || !blok2 || !rmh1 || !rmh2) return false;
+  return blok1 === blok2 && rmh1 === rmh2;
 }
 
 function isStatusOwnerOnly_(statusHunian) {
@@ -283,109 +287,107 @@ function verifikasiAdmin(identitasInput, pinInput) {
 }
 
 function loginPortalUtama(identitasInput, pinInput) {
+  const cleanId = String(identitasInput || '').trim();
+  const cleanPin = String(pinInput || '').trim();
+  if (!cleanId || !/^\d{6}$/.test(cleanPin)) {
+    return { success: false, message: 'Masukkan NIK / Nomor HP dan 6 digit PIN Keamanan!' };
+  }
+  const pinRecord = getWargaByNikOrHpFromSecurity(cleanId);
+  const adminCheck = verifikasiAdmin(cleanId, cleanPin);
+  const isWargaValid = Boolean(pinRecord.found && pinRecord.pin === cleanPin);
+  const isAdminValid = Boolean(adminCheck.valid);
+  if (!isWargaValid && !isAdminValid) {
+    if (pinRecord.found) {
+      return { success: false, message: 'PIN Keamanan yang Anda masukkan salah!' };
+    }
+    return { success: false, message: 'NIK / Nomor HP belum terdaftar! Jika Anda warga baru, klik tombol "Daftar Sebagai Warga Baru".' };
+  }
+  const nikUtama = isWargaValid ? pinRecord.nik : adminCheck.nik;
+  const noHpUtama = isWargaValid ? (pinRecord.noHp || (adminCheck.valid ? adminCheck.noHp : '')) : adminCheck.noHp;
+  const namaUtama = isWargaValid ? pinRecord.nama : adminCheck.nama;
+  const cleanDigitsLogin = cleanId.replace(/\D/g, '');
+  const nikUtamaDigits = String(nikUtama || '').replace(/\D/g, '');
+  const pinNoKKDigits = String(pinRecord.noKK || '').replace(/\D/g, '');
+
+  let daftarRumah = [];
   try {
-    const cleanId = String(identitasInput || '').trim();
-    const cleanPin = String(pinInput || '').trim();
-    if (!cleanId || !/^\d{6}$/.test(cleanPin)) {
-      return { success: false, message: 'Masukkan NIK (16 digit) atau No. HP (08...) beserta 6 digit PIN!' };
-    }
-
-    const adminCheck = verifikasiAdmin(cleanId, cleanPin);
-    const pinRecord = getWargaByNikOrHpFromSecurity(cleanId);
-    const isWargaSecurity = (pinRecord.found && pinRecord.pin === cleanPin);
-
-    if (!adminCheck.valid && !isWargaSecurity) {
-      return { success: false, message: 'NIK / Nomor HP tidak terdaftar atau PIN Keamanan salah!' };
-    }
-
-    const nikUtama = adminCheck.valid ? adminCheck.nik : pinRecord.nik;
-    const noHpUtama = adminCheck.valid ? (adminCheck.noHp || pinRecord.noHp) : pinRecord.noHp;
-    const namaUtama = adminCheck.valid ? adminCheck.nama : pinRecord.nama;
-    const tipeWarga = isWargaSecurity ? (pinRecord.tipeWarga || 'UTAMA') : 'UTAMA';
-
-    let daftarRumah = [];
-    try {
-      const ssWarga = getWargaSpreadsheet();
-      const sheetKK = ssWarga.getSheetByName(SHEET_KK);
-      const sheetAng = ssWarga.getSheetByName(SHEET_ANGGOTA);
-      const rowsKK = sheetKK ? bacaTabelByHeader(sheetKK) : [];
-      const rowsAng = sheetAng ? bacaTabelByHeader(sheetAng) : [];
-
-      const mapRumah = {};
-      const tambahKeMap = (kkObj) => {
-        if (!kkObj) return;
-        const b = String(kkObj['Blok'] || '').trim().toUpperCase();
-        const r = normalisasiNoRumah_(kkObj['No_Rumah']);
-        const noKK = String(kkObj['Nomor_KK'] || '').trim();
-        const key = b + '-' + r + '-' + noKK;
-        if (b && r && !mapRumah[key]) {
-          mapRumah[key] = {
-            blok: b, noRumah: r, nomorKK: noKK,
-            hunian: kkObj['Status_Hunian'] || '',
-            nama: kkObj['Nama_Kepala_Keluarga'] || namaUtama,
-            statusAjuan: 'Aktif'
-          };
-        }
-      };
-
-      rowsKK.forEach(k => {
-        if (k['Nomor_KK'] === nikUtama || (pinRecord.noKK && k['Nomor_KK'] === pinRecord.noKK)) tambahKeMap(k);
-      });
-
-      rowsAng.forEach(a => {
-        if (a['NIK'] === nikUtama) {
-          const kMatch = rowsKK.find(k => k['Nomor_KK'] === a['Nomor_KK_Utama'] && cocokRumah_(k['Blok'], k['No_Rumah'], a['Blok'], a['No_Rumah'])) ||
-                         rowsKK.find(k => cocokRumah_(k['Blok'], k['No_Rumah'], a['Blok'], a['No_Rumah']));
-          if (kMatch) tambahKeMap(kMatch);
-        }
-      });
-
-      if (Object.keys(mapRumah).length === 0 && pinRecord.blok && pinRecord.noRumah) {
-        const kkFallback = rowsKK.find(k => cocokRumah_(k['Blok'], k['No_Rumah'], pinRecord.blok, pinRecord.noRumah));
-        if (kkFallback) tambahKeMap(kkFallback);
-      }
-
-      daftarRumah = Object.values(mapRumah);
-
-      const sheetPend = ssWarga.getSheetByName(SHEET_PENDING_WARGA);
-      if (sheetPend) {
-        bacaTabelByHeader(sheetPend)
-          .filter(p => p['NIK_Pengaju'] === nikUtama && p['Status_Verifikasi'] === 'Menunggu Verifikasi')
-          .forEach(p => {
-            const b = String(p['Blok'] || '').trim().toUpperCase();
-            const r = normalisasiNoRumah_(p['No_Rumah']);
-            const sudahAda = daftarRumah.some(x => x.blok === b && x.noRumah === r);
-            if (!sudahAda && b && r) {
-              daftarRumah.push({
-                blok: b, noRumah: r, nomorKK: p['Nomor_KK'] || '',
-                hunian: 'Pengajuan Baru', nama: p['Nama_Pengaju'] || namaUtama,
-                statusAjuan: 'Menunggu Verifikasi'
-              });
-            }
-          });
-      }
-    } catch (e) {}
-
-    const isWargaFinal = Boolean(isWargaSecurity || daftarRumah.length > 0);
-
-    if (adminCheck.valid && isWargaFinal && (!pinRecord.found || pinRecord.pin !== cleanPin)) {
-      try {
-        const rmh0 = daftarRumah[0] || {};
-        simpanAtauUpdatePinWarga(nikUtama, rmh0.nomorKK || nikUtama, namaUtama, rmh0.blok || '', rmh0.noRumah || '', cleanPin, noHpUtama, tipeWarga);
-      } catch (e) {}
-    }
-
-    return {
-      success: true,
-      isWarga: isWargaFinal,
-      isAdmin: adminCheck.valid,
-      adminData: adminCheck.valid ? adminCheck : null,
-      wargaData: {
-        nik: nikUtama, noHp: noHpUtama, nama: namaUtama,
-        tipeWarga: tipeWarga, daftarRumah: daftarRumah
+    const ssWarga = getWargaSpreadsheet();
+    const sheetKK = ssWarga.getSheetByName(SHEET_KK);
+    const sheetAng = ssWarga.getSheetByName(SHEET_ANGGOTA);
+    const rowsKK = sheetKK ? bacaTabelByHeader(sheetKK) : [];
+    const rowsAng = sheetAng ? bacaTabelByHeader(sheetAng) : [];
+    const mapRumah = {};
+    const tambahKeMap = (kkObj) => {
+      if (!kkObj) return;
+      const b = String(kkObj['Blok'] || '').trim().toUpperCase();
+      const r = normalisasiNoRumah_(kkObj['No_Rumah']);
+      const noKK = String(kkObj['Nomor_KK'] || '').replace(/\D/g, '');
+      const key = b + '-' + r + '-' + noKK;
+      if (b && r && !mapRumah[key]) {
+        mapRumah[key] = {
+          blok: b, noRumah: r, nomorKK: noKK,
+          hunian: kkObj['Status_Hunian'] || '',
+          nama: kkObj['Nama_Kepala_Keluarga'] || namaUtama,
+          statusAjuan: 'Aktif'
+        };
       }
     };
-  } catch (err) {
-    return { success: false, message: 'Error loginPortalUtama: ' + err.toString() };
-  }
+
+    rowsKK.forEach(k => {
+      const kkDigits = String(k['Nomor_KK'] || '').replace(/\D/g, '');
+      const cocokNikAtauKK = (nikUtamaDigits.length === 16 && kkDigits === nikUtamaDigits) ||
+                             (cleanDigitsLogin.length === 16 && kkDigits === cleanDigitsLogin);
+      if (cocokNikAtauKK) tambahKeMap(k);
+    });
+
+    rowsAng.forEach(a => {
+      const nikAngDigits = String(a['NIK'] || '').replace(/\D/g, '');
+      const kkAngUtamaDigits = String(a['Nomor_KK_Utama'] || '').replace(/\D/g, '');
+      const cocokAng = (nikUtamaDigits.length === 16 && nikAngDigits === nikUtamaDigits) ||
+                       (cleanDigitsLogin.length === 16 && nikAngDigits === cleanDigitsLogin);
+      if (cocokAng) {
+        const bAng = String(a['Blok'] || '').trim().toUpperCase();
+        const rAng = normalisasiNoRumah_(a['No_Rumah']);
+        const kMatch = rowsKK.find(k =>
+          String(k['Nomor_KK'] || '').replace(/\D/g, '') === kkAngUtamaDigits &&
+          (!bAng || !rAng || cocokRumah_(k['Blok'], k['No_Rumah'], bAng, rAng))
+        ) || (bAng && rAng ? rowsKK.find(k => cocokRumah_(k['Blok'], k['No_Rumah'], bAng, rAng)) : null);
+        if (kMatch) tambahKeMap(kMatch);
+      }
+    });
+
+    daftarRumah = Object.values(mapRumah);
+
+    const sheetPend = ssWarga.getSheetByName(SHEET_PENDING_WARGA);
+    if (sheetPend && nikUtamaDigits.length === 16) {
+      bacaTabelByHeader(sheetPend)
+        .filter(p => String(p['NIK_Pengaju'] || '').replace(/\D/g, '') === nikUtamaDigits && p['Status_Verifikasi'] === 'Menunggu Verifikasi')
+        .forEach(p => {
+          const b = String(p['Blok'] || '').trim().toUpperCase();
+          const r = normalisasiNoRumah_(p['No_Rumah']);
+          const sudahAda = daftarRumah.some(x => x.blok === b && x.noRumah === r);
+          if (!sudahAda && b && r) {
+            daftarRumah.push({
+              blok: b, noRumah: r, nomorKK: String(p['Nomor_KK'] || '').replace(/\D/g, ''),
+              hunian: 'Pengajuan Baru', nama: p['Nama_Pengaju'] || namaUtama,
+              statusAjuan: 'Menunggu Verifikasi'
+            });
+          }
+        });
+    }
+  } catch (e) {}
+
+  return {
+    success: true,
+    isWarga: isWargaValid || daftarRumah.length > 0,
+    isAdmin: isAdminValid,
+    adminData: isAdminValid ? adminCheck : null,
+    wargaData: {
+      nik: nikUtama,
+      noHp: noHpUtama,
+      nama: namaUtama,
+      tipeWarga: pinRecord.tipeWarga || 'UTAMA',
+      daftarRumah: daftarRumah
+    }
+  };
 }

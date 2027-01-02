@@ -33,10 +33,11 @@
 
   <!-- PEMILIH UNIT RUMAH (Jika Warga Memiliki > 1 Rumah) -->
   <div id="multiRumahSelectorBox" class="hidden" style="background:#fff3cd; border:1px solid #ffecb5; padding:12px; border-radius:8px; margin-bottom:14px;">
-    <label style="color:#664d03; margin-bottom:6px;">🏠 Akun Anda Terhubung dengan Beberapa Unit Rumah — Pilih Unit:</label>
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <select id="selectUnitRumahWarga" style="flex:2; min-width:200px;"></select>
-      <button type="button" class="btn btn-blue btn-sm" onclick="pilihDanTarikRumahTerpilih()">Tampilkan Data Unit Ini</button>
+    <label style="color:#664d03; margin-bottom:6px;">🏠 Unit Rumah Terdaftar pada Akun Anda:</label>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <select id="selectUnitRumahWarga" style="flex:2; min-width:200px;" onchange="pilihUnitRumahWargaTerpilih()"></select>
+      <button type="button" class="btn btn-green btn-sm" id="btnTambahUnitMandiri" onclick="mulaiTambahUnitRumahMandiri()">+ Tambah Unit Rumah Lain</button>
+      <button type="button" class="btn btn-red btn-sm hidden" id="btnBatalTambahUnitMandiri" onclick="batalTambahUnitRumahMandiri()">✕ Batal Tambah Unit</button>
     </div>
   </div>
 

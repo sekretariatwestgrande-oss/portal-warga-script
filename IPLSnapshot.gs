@@ -13,20 +13,94 @@ function getOrCreateSnapshotIplSheet_(ssTarget) {
   }
   return sheet;
 }
+
 function deteksiJenisJurnalSplit_(spRow, masterPosList) {
   const jnsKol = String(spRow['Jenis_Pembayaran'] || '').trim().toUpperCase();
-  if (jnsKol === 'RUTIN' || jnsKol === 'INSIDENTIL' || jnsKol === 'SUKARELA' || jnsKol === 'DENDA') return jnsKol;
+  if (jnsKol === 'RUTIN' || jnsKol === 'INSIDENTIL' || jnsKol === 'SUKARELA' || jnsKol === 'WAJIB' || jnsKol === 'DENDA' || jnsKol === 'PENYESUAIAN_TARIF') return jnsKol;
   const namaPos = String(spRow['Nama_Pos'] || '').trim().toLowerCase();
+  if (namaPos.includes('penyesuaian tarif')) return 'PENYESUAIAN_TARIF';
   if (namaPos.includes('denda')) return 'DENDA';
   if (namaPos.includes('sukarela') || namaPos.includes('non-wajib')) return 'SUKARELA';
   if (namaPos.includes('insidentil')) return 'INSIDENTIL';
   const foundPos = (masterPosList || []).find(p => p.namaPos.toLowerCase() === namaPos);
   if (foundPos) {
     if (foundPos.periodeBerlaku === 'SUKARELA') return 'SUKARELA';
+    if (foundPos.periodeBerlaku === 'WAJIB') return 'WAJIB';
     if (foundPos.periodeBerlaku !== 'RUTIN') return 'INSIDENTIL';
   }
   return 'RUTIN';
 }
+function kompensasiOtomatisSaldoTitipanUnit_(ssIpl, blok, noRumah, verifikatorNama, waktuProses, ketSumber) {
+  const infoSaldo = getSaldoRumahIPL_(ssIpl, blok, noRumah);
+  let sisaTitipan = infoSaldo.saldo;
+  if (sisaTitipan <= 0) return { bulanTerlunasi: 0, daftarPeriode: [], sisaTitipan: 0 };
+  const sheetSplit = getOrCreateRincianSplitSheet_(ssIpl);
+  const rowsSplit = bacaTabelByHeader(sheetSplit);
+  const masterPosList = getMasterPosIPLData();
+  const infoHunian = cekStatusDomisiliRumah_(blok, noRumah);
+  let maxVal = -1;
+  let maxPeriodeAkhir = '';
+  rowsSplit
+    .filter(s => cocokRumah_(s['Blok'], s['No_Rumah'], blok, noRumah))
+    .forEach(s => {
+      const jns = deteksiJenisJurnalSplit_(s, masterPosList);
+      if (jns === 'RUTIN') {
+        const mPer = normalisasiPeriodeInput_(s['Periode_IPL']).match(/^(\d{2})\/(\d{4})$/);
+        if (mPer) {
+          const val = parseInt(mPer[2], 10) * 100 + parseInt(mPer[1], 10);
+          if (val > maxVal) { maxVal = val; maxPeriodeAkhir = `${mPer[1]}/${mPer[2]}`; }
+        }
+      }
+    });
+  if (maxVal === -1) return { bulanTerlunasi: 0, daftarPeriode: [], sisaTitipan: sisaTitipan };
+  let periodeCek = tambahBulanPeriode_(maxPeriodeAkhir, 1);
+  const jurnalKompensasi = new Array();
+  const daftarPeriodeLunas = new Array();
+  let guard = 0;
+  while (guard < 24) {
+    guard++;
+    const tarifBln = hitungTarifBulanTertentu_(masterPosList, infoHunian.isDomisili, periodeCek);
+    if (tarifBln <= 0 || sisaTitipan < tarifBln) break;
+    const pInt = parsePeriodeToInt_(periodeCek, 202601);
+    masterPosList.forEach(pos => {
+      if (pos.periodeBerlaku !== 'RUTIN') return;
+      const okHunian = (pos.hunianScope === 'SEMUA') ||
+                       (pos.hunianScope === 'DOMISILI' && infoHunian.isDomisili) ||
+                       (pos.hunianScope === 'NON_DOMISILI' && !infoHunian.isDomisili);
+      if (okHunian && pInt >= pos.mulaiInt && pInt <= pos.selesaiInt && pos.nominalDefault > 0) {
+        jurnalKompensasi.push({
+          ID_Transaksi: 'KOMPENSASI-SALDO',
+          Periode_IPL: "'" + periodeCek,
+          Blok: blok,
+          No_Rumah: "'" + normalisasiNoRumah_(noRumah),
+          Nama_Pos: pos.namaPos,
+          Nominal_Pos: pos.nominalDefault,
+          Verifikator: verifikatorNama,
+          Waktu_Verifikasi: waktuProses,
+          Jenis_Pembayaran: 'RUTIN',
+          Keterangan_Jurnal: `Pelunasan otomatis dari Saldo Titipan (${ketSumber})`
+        });
+      }
+    });
+    sisaTitipan -= tarifBln;
+    daftarPeriodeLunas.push(periodeCek);
+    periodeCek = tambahBulanPeriode_(periodeCek, 1);
+  }
+  if (jurnalKompensasi.length > 0) {
+    simpanBanyakBarisByHeader(sheetSplit, jurnalKompensasi);
+    simpanSaldoRumahIPL_(
+      ssIpl, blok, noRumah, sisaTitipan,
+      'KOMPENSASI-SALDO', waktuProses,
+      infoSaldo.kurangBayarTarif, infoSaldo.ketPenyesuaian
+    );
+  }
+  return {
+    bulanTerlunasi: daftarPeriodeLunas.length,
+    daftarPeriode: daftarPeriodeLunas,
+    sisaTitipan: sisaTitipan
+  };
+}
+
 function hitungDataSnapshotIPLBulanan_(cleanPeriode) {
   const ssWarga = getWargaSpreadsheet();
   const rowsKK = bacaTabelByHeader(ssWarga.getSheetByName(SHEET_KK));
@@ -79,7 +153,6 @@ function hitungDataSnapshotIPLBulanan_(cleanPeriode) {
     };
   });
 }
-
 function cekStatusSnapshotIPLBulanan(authNik, authPin, periodeBulanTahun) {
   const auth = verifikasiAdmin(authNik, authPin);
   if (!auth.valid || (!auth.canIpl && !auth.isSuper)) return { success: false };
@@ -203,53 +276,164 @@ function exportLaporanIPLBulanan(authNik, authPin, periodeBulanTahun, filterBlok
     csvContent: '\uFEFF' + csvLines.join('\n')
   };
 }
+
 function rekalkulasiTransaksiRapelTerverifikasi(authNik, authPin, periodeMulaiPerubahan) {
   const auth = verifikasiAdmin(authNik, authPin);
   if (!auth.valid || (!auth.canIpl && !auth.isSuper)) {
     return { success: false, message: 'Akses ditolak! Hanya Bendahara IPL / Super Admin yang berhak.' };
   }
-  const cleanMulai = String(periodeMulaiPerubahan || '').trim();
+  const cleanMulai = normalisasiPeriodeInput_(periodeMulaiPerubahan);
   if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(cleanMulai)) {
     return { success: false, message: 'Periode mulai perubahan tarif wajib berformat MM/YYYY (contoh: 07/2026).' };
   }
   const mulaiInt = parsePeriodeToInt_(cleanMulai, 202601);
   const ssIpl = getIplSpreadsheet();
-  const sheetIpl = getOrCreateIplSheet(ssIpl);
   const sheetSplit = getOrCreateRincianSplitSheet_(ssIpl);
-  const allTrx = bacaTabelByHeader(sheetIpl);
   const allSplit = bacaTabelByHeader(sheetSplit);
-  const kandidatIds = new Set();
+  const masterPosList = getMasterPosIPLData();
+  const unitPeriodePosMap = {};
   allSplit.forEach(sp => {
-    const pInt = parsePeriodeToInt_(sp['Periode_IPL'], 0);
-    if (pInt >= mulaiInt && deteksiJenisJurnalSplit_(sp, []) === 'RUTIN') {
-      kandidatIds.add(sp['ID_Transaksi']);
+    const pStr = normalisasiPeriodeInput_(sp['Periode_IPL']);
+    const pInt = parsePeriodeToInt_(pStr, 0);
+    if (pInt < mulaiInt) return;
+    const jnsRow = deteksiJenisJurnalSplit_(sp, masterPosList);
+    if (jnsRow !== 'RUTIN' && jnsRow !== 'PENYESUAIAN_TARIF') return;
+    const blok = String(sp['Blok'] || '').trim().toUpperCase();
+    const noRumah = normalisasiNoRumah_(sp['No_Rumah']);
+    if (!blok || !noRumah) return;
+    const unitKey = `${blok}-${noRumah}`;
+    if (!unitPeriodePosMap[unitKey]) unitPeriodePosMap[unitKey] = { blok: blok, noRumah: noRumah, perMap: {} };
+    if (!unitPeriodePosMap[unitKey].perMap[pStr]) {
+      unitPeriodePosMap[unitKey].perMap[pStr] = { adaRutin: false, posTerbayar: {} };
+    }
+    const nom = parseInt(String(sp['Nominal_Pos'] || '0').replace(/[^-\d]/g, ''), 10) || 0;
+    const posNameClean = String(sp['Nama_Pos'] || '').replace(/^Penyesuaian Tarif\s*-\s*/i, '').trim();
+    if (jnsRow === 'RUTIN' && nom > 0) {
+      unitPeriodePosMap[unitKey].perMap[pStr].adaRutin = true;
+    }
+    if (posNameClean && !posNameClean.toLowerCase().startsWith('pelunasan penyesuaian')) {
+      unitPeriodePosMap[unitKey].perMap[pStr].posTerbayar[posNameClean] =
+        (unitPeriodePosMap[unitKey].perMap[pStr].posTerbayar[posNameClean] || 0) + nom;
     }
   });
-  if (kandidatIds.size === 0) {
-    return { success: true, message: `Tidak ditemukan transaksi IPL rutin terverifikasi yang mencakup periode >= ${cleanMulai}.` };
+  const unitKeys = Object.keys(unitPeriodePosMap);
+  if (unitKeys.length === 0) {
+    return { success: true, message: `Tidak ditemukan jurnal IPL rutin terverifikasi untuk periode >= ${cleanMulai}.` };
   }
-  let hitungUlangCount = 0;
-  allTrx.forEach(trx => {
-    const idT = trx['ID_Transaksi'];
-    if (!kandidatIds.has(idT) || trx['Status_Verifikasi'] !== 'Terverifikasi') return;
-    if (deteksiJenisBayarDariKeterangan_(trx['Keterangan_Warga'], trx['Rincian_Split_Pos']) !== 'RUTIN') return;
-    const matchAwal = String(trx['Periode_IPL'] || '').match(/(\d{2})\/(\d{4})/);
-    if (!matchAwal) return;
-    const periodeAwalTrx = `${matchAwal[1]}/${matchAwal[2]}`;
-    const batalRes = batalkanVerifikasiIPL(authNik, authPin, idT, `Rekalkulasi otomatis tarif baru mulai ${cleanMulai}`);
-    if (!batalRes.success) return;
-    const detRes = getDetailVerifikasiIPL(authNik, authPin, idT, periodeAwalTrx);
-    if (!detRes.success) return;
-    const splitPayload = (detRes.daftarPos || []).map(p => ({ namaPos: p.namaPos, nominal: p.nominalSaran }));
-    const verifRes = verifikasiStatusIPL(authNik, authPin, idT, 'Terverifikasi', periodeAwalTrx, splitPayload, detRes.saranDenda || 0, false);
-    if (verifRes.success) hitungUlangCount++;
+  const now = new Date();
+  const waktuRekal = Utilities.formatDate(now, "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+  const periodeProsesRekal = Utilities.formatDate(now, "Asia/Jakarta", "MM/yyyy");
+  const idTrxRekal = `REKAL-${cleanMulai.replace('/', '')}`;
+  const ketJurnalRekal = `Rekalkulasi Tarif Mulai ${cleanMulai} (Diproses Periode ${periodeProsesRekal} • ${waktuRekal})`;
+  const jurnalPenyesuaianRows = new Array();
+  let unitNaikCount = 0;
+  let unitTurunCount = 0;
+  let totalSelisihNaik = 0;
+  let totalSelisihTurun = 0;
+  let totalBulanKompensasiOtomatis = 0;
+  unitKeys.forEach(uKey => {
+    const uObj = unitPeriodePosMap[uKey];
+    const infoHunian = cekStatusDomisiliRumah_(uObj.blok, uObj.noRumah);
+    let selisihNettoUnit = 0;
+    const catatanPeriodeList = [];
+    Object.keys(uObj.perMap).sort((a, b) => parsePeriodeToInt_(a, 0) - parsePeriodeToInt_(b, 0)).forEach(perStr => {
+      const dataPer = uObj.perMap[perStr];
+      if (!dataPer.adaRutin) return;
+      const pInt = parsePeriodeToInt_(perStr, 202601);
+      const tarifSeharusnyaPerPos = {};
+      masterPosList.forEach(pos => {
+        if (pos.periodeBerlaku !== 'RUTIN') return;
+        const okHunian = (pos.hunianScope === 'SEMUA') ||
+                         (pos.hunianScope === 'DOMISILI' && infoHunian.isDomisili) ||
+                         (pos.hunianScope === 'NON_DOMISILI' && !infoHunian.isDomisili);
+        if (okHunian && pInt >= pos.mulaiInt && pInt <= pos.selesaiInt) {
+          tarifSeharusnyaPerPos[pos.namaPos] = (tarifSeharusnyaPerPos[pos.namaPos] || 0) + pos.nominalDefault;
+        }
+      });
+      const semuaNamaPos = new Set([...Object.keys(dataPer.posTerbayar), ...Object.keys(tarifSeharusnyaPerPos)]);
+      let selisihBulanIni = 0;
+      semuaNamaPos.forEach(namaPos => {
+        const sudahBayarPos = dataPer.posTerbayar[namaPos] || 0;
+        const tarifBaruPos = tarifSeharusnyaPerPos[namaPos] || 0;
+        const diffPos = tarifBaruPos - sudahBayarPos;
+        if (diffPos !== 0) {
+          jurnalPenyesuaianRows.push({
+            ID_Transaksi: idTrxRekal,
+            Periode_IPL: "'" + perStr,
+            Blok: uObj.blok,
+            No_Rumah: "'" + uObj.noRumah,
+            Nama_Pos: namaPos,
+            Nominal_Pos: diffPos,
+            Verifikator: auth.nama,
+            Waktu_Verifikasi: waktuRekal,
+            Jenis_Pembayaran: 'PENYESUAIAN_TARIF',
+            Keterangan_Jurnal: ketJurnalRekal
+          });
+          selisihBulanIni += diffPos;
+        }
+      });
+      if (selisihBulanIni > 0) {
+        selisihNettoUnit += selisihBulanIni;
+        catatanPeriodeList.push(`${perStr} (+Rp ${selisihBulanIni.toLocaleString('id-ID')})`);
+      } else if (selisihBulanIni < 0) {
+        selisihNettoUnit += selisihBulanIni;
+        catatanPeriodeList.push(`${perStr} (-Rp ${Math.abs(selisihBulanIni).toLocaleString('id-ID')})`);
+      }
+    });
+    const infoSaldo = getSaldoRumahIPL_(ssIpl, uObj.blok, uObj.noRumah);
+    let saldoTitipanBaru = infoSaldo.saldo;
+    let kurangTarifBaru = infoSaldo.kurangBayarTarif;
+    let ketPenyesuaianBaru = infoSaldo.ketPenyesuaian;
+    if (selisihNettoUnit > 0) {
+      let tambahanKurang = selisihNettoUnit;
+      if (saldoTitipanBaru > 0) {
+        const potongTitipan = Math.min(saldoTitipanBaru, tambahanKurang);
+        saldoTitipanBaru -= potongTitipan;
+        tambahanKurang -= potongTitipan;
+      }
+      kurangTarifBaru += tambahanKurang;
+      ketPenyesuaianBaru = `Tarif baru mulai ${cleanMulai}: ${catatanPeriodeList.join(', ')}`;
+      simpanSaldoRumahIPL_(
+        ssIpl, uObj.blok, uObj.noRumah, saldoTitipanBaru,
+        idTrxRekal, waktuRekal,
+        kurangTarifBaru, kurangTarifBaru > 0 ? ketPenyesuaianBaru : ''
+      );
+      unitNaikCount++;
+      totalSelisihNaik += selisihNettoUnit;
+    } else if (selisihNettoUnit < 0) {
+      let kelebihanKembali = Math.abs(selisihNettoUnit);
+      if (kurangTarifBaru > 0) {
+        const potongKurang = Math.min(kurangTarifBaru, kelebihanKembali);
+        kurangTarifBaru -= potongKurang;
+        kelebihanKembali -= potongKurang;
+      }
+      saldoTitipanBaru += kelebihanKembali;
+      simpanSaldoRumahIPL_(
+        ssIpl, uObj.blok, uObj.noRumah, saldoTitipanBaru,
+        idTrxRekal, waktuRekal,
+        kurangTarifBaru, kurangTarifBaru > 0 ? ketPenyesuaianBaru : ''
+      );
+      unitTurunCount++;
+      totalSelisihTurun += Math.abs(selisihNettoUnit);
+    }
+    const hasilKomp = kompensasiOtomatisSaldoTitipanUnit_(ssIpl, uObj.blok, uObj.noRumah, auth.nama, waktuRekal, `Rekalkulasi ${cleanMulai}`);
+    totalBulanKompensasiOtomatis += (hasilKomp.bulanTerlunasi || 0);
   });
-  catatLogIPL(auth.nik, auth.nama, `Pengurus (${auth.role})`, 'Rekalkulasi Massal IPL', cleanMulai, `Menghitung ulang ${hitungUlangCount} transaksi terverifikasi mulai ${cleanMulai}`);
+  if (jurnalPenyesuaianRows.length > 0) {
+    simpanBanyakBarisByHeader(sheetSplit, jurnalPenyesuaianRows);
+  }
+  const ringkasanLog = `Jurnal Penyesuaian: ${jurnalPenyesuaianRows.length} baris | Naik: ${unitNaikCount} unit (Rp ${totalSelisihNaik.toLocaleString('id-ID')}) | Turun: ${unitTurunCount} unit (Rp ${totalSelisihTurun.toLocaleString('id-ID')}) | Kompensasi Periode Baru: ${totalBulanKompensasiOtomatis} bln`;
+  catatLogIPL(auth.nik, auth.nama, `Pengurus (${auth.role})`, 'Rekalkulasi Penyesuaian Tarif IPL', cleanMulai, ringkasanLog);
   return {
     success: true,
-    message: `Rekalkulasi massal selesai! Sebanyak ${hitungUlangCount} transaksi IPL terverifikasi telah dihitung ulang mengikuti tarif baru mulai ${cleanMulai} (selisih dana dialokasikan ke Saldo Titipan / Lebih Bayar).`
+    message:
+      `Rekalkulasi selesai & tercatat di Jurnal Split (${jurnalPenyesuaianRows.length} baris penyesuaian pada periode asal)!\n` +
+      `• Kenaikan tarif: ${unitNaikCount} unit (+Rp ${totalSelisihNaik.toLocaleString('id-ID')})\n` +
+      `• Penurunan tarif: ${unitTurunCount} unit (-Rp ${totalSelisihTurun.toLocaleString('id-ID')})\n` +
+      `• Kompensasi otomatis Saldo Titipan ke periode baru: ${totalBulanKompensasiOtomatis} bulan terlunasi.`
   };
 }
+
 function autoPostingSnapshotIPLBulananTrigger() {
   const now = new Date();
   let bln = now.getMonth();

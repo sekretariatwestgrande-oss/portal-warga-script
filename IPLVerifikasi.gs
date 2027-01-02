@@ -14,13 +14,18 @@ function getDetailVerifikasiIPL(authNik, authPin, idTrx, periodeAwalOverride) {
   const jenisBayar = deteksiJenisBayarDariKeterangan_(trx['Keterangan_Warga'], trx['Rincian_Split_Pos']);
   const matchAwal = String(periodeAwalOverride || trx['Periode_IPL'] || '').match(/(\d{2})\/(\d{4})/);
   const periodeAwal = matchAwal ? `${matchAwal[1]}/${matchAwal[2]}` : '';
-  const saldoLama = getSaldoRumahIPL_(ssIpl, blok, noRumah).saldo;
+  const infoSaldoRumah = getSaldoRumahIPL_(ssIpl, blok, noRumah);
+  const saldoLama = infoSaldoRumah.saldo;
+  const kurangBayarTarif = infoSaldoRumah.kurangBayarTarif;
+  const ketPenyesuaian = infoSaldoRumah.ketPenyesuaian;
   const infoHunian = cekStatusDomisiliRumah_(blok, noRumah);
   const masterPos = getMasterPosIPLData();
-  if (jenisBayar === 'INSIDENTIL' || jenisBayar === 'SUKARELA') {
+  if (jenisBayar === 'INSIDENTIL' || jenisBayar === 'SUKARELA' || jenisBayar === 'WAJIB') {
     const daftarPosNonRutin = new Array();
     const posSudahMasuk = new Set();
     const pIntCek = parsePeriodeToInt_(periodeAwal, 202601);
+    const mPosTag = String(trx['Keterangan_Warga'] || '').match(/\[POS:\s*([^\]]+)\]/i);
+    const posDipilihWarga = mPosTag ? mPosTag[1].trim().toLowerCase() : '';
     let sisaAlokasi = nominalTransfer;
     masterPos.forEach(pos => {
       const okH = (pos.hunianScope === 'SEMUA') ||
@@ -36,6 +41,15 @@ function getDetailVerifikasiIPL(authNik, authPin, idTrx, periodeAwalOverride) {
         });
         posSudahMasuk.add(namaKey);
         sisaAlokasi -= nomPos;
+      } else if (jenisBayar === 'WAJIB' && pos.periodeBerlaku === 'WAJIB' && okH && okPer && !posSudahMasuk.has(namaKey)) {
+        const cocokPilihan = !posDipilihWarga || namaKey === posDipilihWarga;
+        const nomSug = cocokPilihan ? (pos.nominalDefault > 0 ? pos.nominalDefault : sisaAlokasi) : 0;
+        daftarPosNonRutin.push({
+          namaPos: pos.namaPos, tipePeriode: 'WAJIB', nominalSaran: nomSug,
+          keteranganPos: 'Iuran Wajib Khusus'
+        });
+        posSudahMasuk.add(namaKey);
+        if (cocokPilihan) sisaAlokasi = Math.max(0, sisaAlokasi - nomSug);
       } else if (jenisBayar === 'SUKARELA' && pos.periodeBerlaku === 'SUKARELA' && okH && okPer && !posSudahMasuk.has(namaKey)) {
         const nomSug = sisaAlokasi > 0 ? sisaAlokasi : 0;
         daftarPosNonRutin.push({
@@ -47,9 +61,11 @@ function getDetailVerifikasiIPL(authNik, authPin, idTrx, periodeAwalOverride) {
       }
     });
     if (daftarPosNonRutin.length === 0) {
+      const fallbackNama = posDipilihWarga
+        ? (mPosTag[1].trim())
+        : (jenisBayar === 'INSIDENTIL' ? `Iuran Insidentil (${periodeAwal})` : (jenisBayar === 'WAJIB' ? 'Iuran Wajib Khusus' : 'Iuran Sukarela / Non-Wajib'));
       daftarPosNonRutin.push({
-        namaPos: jenisBayar === 'INSIDENTIL' ? `Iuran Insidentil (${periodeAwal})` : 'Iuran Sukarela / Non-Wajib',
-        tipePeriode: jenisBayar, nominalSaran: nominalTransfer,
+        namaPos: fallbackNama, tipePeriode: jenisBayar, nominalSaran: nominalTransfer,
         keteranganPos: `${jenisBayar}`
       });
     }
@@ -57,13 +73,18 @@ function getDetailVerifikasiIPL(authNik, authPin, idTrx, periodeAwalOverride) {
       success: true, idTrx: idTrx, blok: blok, noRumah: noRumah,
       namaPembayar: trx['Nama_Pembayar'] || '', keteranganWarga: trx['Keterangan_Warga'] || '-',
       periodeAwal: periodeAwal, jumlahBulan: 1, nominalTransfer: nominalTransfer,
-      saldoSebelumnya: saldoLama, ketHunian: infoHunian.ketHunian, jenisBayar: jenisBayar,
+      saldoSebelumnya: saldoLama, kurangBayarTarif: 0, ketHunian: infoHunian.ketHunian, jenisBayar: jenisBayar,
       modePelunasanPlus: false, bulanRutinTagih: 0, bulanMulaiJurnal: periodeAwal,
       daftarPos: daftarPosNonRutin, saranDenda: 0, infoDenda: `Bebas denda (${jenisBayar})`
     };
   }
   const danaTersedia = saldoLama + nominalTransfer;
   let sisaDana = danaTersedia;
+  let saranBayarPenyesuaian = 0;
+  if (kurangBayarTarif > 0 && sisaDana > 0) {
+    saranBayarPenyesuaian = Math.min(sisaDana, kurangBayarTarif);
+    sisaDana -= saranBayarPenyesuaian;
+  }
   let bulanTerlunasi = 0;
   while (bulanTerlunasi < 24) {
     const perCek = tambahBulanPeriode_(periodeAwal, bulanTerlunasi);
@@ -106,12 +127,20 @@ function getDetailVerifikasiIPL(authNik, authPin, idTrx, periodeAwalOverride) {
   });
   Object.values(mapPosRutin).forEach(pr => {
     let ketPos = bulanTerlunasi === 0
-      ? `Dana belum cukup 1 bulan penuh (masuk Saldo Titipan Rp ${danaTersedia.toLocaleString('id-ID')})`
+      ? `Dana belum cukup 1 bulan penuh (masuk Saldo Titipan Rp ${sisaDana.toLocaleString('id-ID')})`
       : (pr.berlaku ? (bulanTerlunasi > 1 ? `Rutin (${bulanTerlunasi} bln lunas)` : 'Rutin (1 bln lunas)') : 'Bebas Tagihan');
     daftarPosHitung.unshift({
       namaPos: pr.namaPos, tipePeriode: 'RUTIN', nominalSaran: pr.totalNominal, keteranganPos: ketPos
     });
   });
+  if (kurangBayarTarif > 0) {
+    daftarPosHitung.unshift({
+      namaPos: 'Pelunasan Penyesuaian Tarif',
+      tipePeriode: 'PENYESUAIAN_TARIF',
+      nominalSaran: saranBayarPenyesuaian,
+      keteranganPos: `Tunggakan selisih tarif baru: Rp ${kurangBayarTarif.toLocaleString('id-ID')} (${ketPenyesuaian || 'Kenaikan tarif'})`
+    });
+  }
   const cfgDenda = getPortalInitConfig().denda;
   const selisihBulan = hitungSelisihBulanTunggakan_(periodeAwal, trx['Tanggal_Transfer']);
   let saranDenda = 0;
@@ -129,7 +158,8 @@ function getDetailVerifikasiIPL(authNik, authPin, idTrx, periodeAwalOverride) {
     success: true, idTrx: idTrx, blok: blok, noRumah: noRumah,
     namaPembayar: trx['Nama_Pembayar'] || '', keteranganWarga: trx['Keterangan_Warga'] || '-',
     periodeAwal: periodeAwal, jumlahBulan: jmlBulanInput, nominalTransfer: nominalTransfer,
-    saldoSebelumnya: saldoLama, ketHunian: infoHunian.ketHunian, jenisBayar: jenisBayar,
+    saldoSebelumnya: saldoLama, kurangBayarTarif: kurangBayarTarif, ketPenyesuaian: ketPenyesuaian,
+    ketHunian: infoHunian.ketHunian, jenisBayar: jenisBayar,
     modePelunasanPlus: false, bulanRutinTagih: bulanTerlunasi, bulanMulaiJurnal: periodeAwal,
     daftarPos: daftarPosHitung, saranDenda: saranDenda, infoDenda: infoDenda
   };
@@ -164,14 +194,20 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
     const matchAwal = String(periodeAwalKoreksi || found['Periode_IPL'] || '').match(/(\d{2})\/(\d{4})/);
     const periodeAwal = matchAwal ? `${matchAwal[1]}/${matchAwal[2]}` : found['Periode_IPL'];
     const nominalTransfer = parseInt(String(found['Nominal'] || '0').replace(/\D/g, ''), 10) || 0;
-    const saldoLama = getSaldoRumahIPL_(ssIpl, blok, noRumah).saldo;
+    const infoSaldoLama = getSaldoRumahIPL_(ssIpl, blok, noRumah);
+    const saldoLama = infoSaldoLama.saldo;
+    const kurangTarifLama = infoSaldoLama.kurangBayarTarif;
     const daftarSplit = Array.isArray(splitPosList) ? splitPosList : new Array();
     let totalAlokasiPos = 0;
+    let nominalBayarPenyesuaian = 0;
     const ringkasanParts = new Array();
     daftarSplit.forEach(item => {
       const nom = parseInt(String(item.nominal || '0').replace(/\D/g, ''), 10) || 0;
       if (nom > 0) {
         totalAlokasiPos += nom;
+        if (String(item.namaPos || '').trim().toLowerCase() === 'pelunasan penyesuaian tarif') {
+          nominalBayarPenyesuaian += nom;
+        }
         ringkasanParts.push(`${item.namaPos}: ${nom.toLocaleString('id-ID')}`);
       }
     });
@@ -190,7 +226,7 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
       };
     }
     const sheetSplit = getOrCreateRincianSplitSheet_(ssIpl);
-    if (jenisBayar === 'INSIDENTIL' || jenisBayar === 'SUKARELA') {
+    if (jenisBayar === 'INSIDENTIL' || jenisBayar === 'SUKARELA' || jenisBayar === 'WAJIB') {
       const jurnalNonRutin = new Array();
       daftarSplit.forEach(item => {
         const nom = parseInt(String(item.nominal || '0').replace(/\D/g, ''), 10) || 0;
@@ -207,8 +243,9 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
       if (totalAlokasiPos !== nominalTransfer) {
         simpanSaldoRumahIPL_(ssIpl, blok, noRumah, saldoAkhirNonRutin, idTrx, waktuVerif);
       }
-      const tagLabel = jenisBayar === 'INSIDENTIL' ? '[Insidentil]' : '[Sukarela]';
-      const periodeLabelNonRutin = `${periodeAwal} (${jenisBayar === 'INSIDENTIL' ? 'Insidentil' : 'Sukarela'})`;
+      const tagLabel = jenisBayar === 'INSIDENTIL' ? '[Insidentil]' : (jenisBayar === 'WAJIB' ? '[Wajib]' : '[Sukarela]');
+      const labelJenisTxt = jenisBayar === 'INSIDENTIL' ? 'Insidentil' : (jenisBayar === 'WAJIB' ? 'Wajib' : 'Sukarela');
+      const periodeLabelNonRutin = `${periodeAwal} (${labelJenisTxt})`;
       const ringkasanNonRutin = `${tagLabel} ${ringkasanParts.join(' | ')}`;
       const infoSaldoAkhir = saldoAkhirNonRutin > 0
         ? `Saldo Titipan / Lebih Bayar Rp ${saldoAkhirNonRutin.toLocaleString('id-ID')}`
@@ -230,11 +267,13 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
     let totalPosRutinOnly = 0;
     daftarSplit.forEach(item => {
       const nom = parseInt(String(item.nominal || '0').replace(/\D/g, ''), 10) || 0;
-      if (nom > 0 && namaPosRutinSet.has(String(item.namaPos || '').toLowerCase())) {
+      const pNameLow = String(item.namaPos || '').trim().toLowerCase();
+      if (nom > 0 && pNameLow !== 'pelunasan penyesuaian tarif' && namaPosRutinSet.has(pNameLow)) {
         totalPosRutinOnly += nom;
       }
     });
     const saldoAkhir = Math.max(0, danaTersedia - totalAlokasiPos);
+    const sisaKurangTarifBaru = Math.max(0, kurangTarifLama - nominalBayarPenyesuaian);
     let jumlahBulanLunas = 0;
     if (totalPosRutinOnly > 0) {
       let sisa = totalPosRutinOnly;
@@ -252,7 +291,9 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
     }
     let periodeLabel = periodeAwal;
     if (jumlahBulanLunas === 0) {
-      periodeLabel = `${periodeAwal} (Titipan / Belum Cukup 1 Bln)`;
+      periodeLabel = nominalBayarPenyesuaian > 0
+        ? `${periodeAwal} (Pelunasan Selisih Tarif)`
+        : `${periodeAwal} (Titipan / Belum Cukup 1 Bln)`;
     } else if (jumlahBulanLunas > 1) {
       const akhirLunas = daftarPeriodeLunas[daftarPeriodeLunas.length - 1];
       periodeLabel = `${periodeAwal} s/d ${akhirLunas} (${jumlahBulanLunas} Bln Lunas)`;
@@ -260,10 +301,19 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
       periodeLabel = `${periodeAwal} (1 Bln Lunas)`;
     }
     const jurnalRows = new Array();
+    if (nominalBayarPenyesuaian > 0) {
+      const ketRef = infoSaldoLama.ketPenyesuaian ? `Pelunasan Penyesuaian Tarif (${infoSaldoLama.ketPenyesuaian})` : 'Pelunasan Penyesuaian Tarif';
+      jurnalRows.push({
+        ID_Transaksi: idTrx, Periode_IPL: "'" + periodeAwal, Blok: blok, No_Rumah: "'" + noRumah,
+        Nama_Pos: ketRef, Nominal_Pos: nominalBayarPenyesuaian, Verifikator: auth.nama, Waktu_Verifikasi: waktuVerif,
+        Jenis_Pembayaran: 'PENYESUAIAN_TARIF', Keterangan_Jurnal: `Pelunasan selisih kenaikan tarif (${idTrx})`
+      });
+    }
     daftarSplit.forEach(item => {
       const nomTotal = parseInt(String(item.nominal || '0').replace(/\D/g, ''), 10) || 0;
-      if (nomTotal <= 0) return;
-      const posRules = masterPosList.filter(p => p.namaPos.toLowerCase() === String(item.namaPos || '').toLowerCase());
+      const pNameLow = String(item.namaPos || '').trim().toLowerCase();
+      if (nomTotal <= 0 || pNameLow === 'pelunasan penyesuaian tarif') return;
+      const posRules = masterPosList.filter(p => p.namaPos.toLowerCase() === pNameLow);
       const isPosRutin = posRules.length > 0 ? (posRules[0].periodeBerlaku === 'RUTIN') : true;
       if (isPosRutin && jumlahBulanLunas > 0) {
         let sisaAlokasiItem = nomTotal;
@@ -277,7 +327,7 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
             jurnalRows.push({
               ID_Transaksi: idTrx, Periode_IPL: "'" + perBln, Blok: blok, No_Rumah: "'" + noRumah,
               Nama_Pos: item.namaPos, Nominal_Pos: nomBaris, Verifikator: auth.nama, Waktu_Verifikasi: waktuVerif,
-              Jenis_Pembayaran: 'RUTIN'
+              Jenis_Pembayaran: 'RUTIN', Keterangan_Jurnal: `Pembayaran IPL rutin (${idTrx})`
             });
           }
         });
@@ -286,7 +336,7 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
         jurnalRows.push({
           ID_Transaksi: idTrx, Periode_IPL: "'" + periodeIns, Blok: blok, No_Rumah: "'" + noRumah,
           Nama_Pos: item.namaPos, Nominal_Pos: nomTotal, Verifikator: auth.nama, Waktu_Verifikasi: waktuVerif,
-          Jenis_Pembayaran: 'INSIDENTIL'
+          Jenis_Pembayaran: 'INSIDENTIL', Keterangan_Jurnal: `Pembayaran IPL insidentil (${idTrx})`
         });
       }
     });
@@ -294,16 +344,27 @@ function verifikasiStatusIPL(authNik, authPin, idTrx, statusBaru, periodeAwalKor
       jurnalRows.push({
         ID_Transaksi: idTrx, Periode_IPL: "'" + periodeAwal, Blok: blok, No_Rumah: "'" + noRumah,
         Nama_Pos: 'Denda Keterlambatan', Nominal_Pos: dendaFix, Verifikator: auth.nama, Waktu_Verifikasi: waktuVerif,
-        Jenis_Pembayaran: 'DENDA'
+        Jenis_Pembayaran: 'DENDA', Keterangan_Jurnal: `Denda keterlambatan (${idTrx})`
       });
     }
-    const bulanBelumTerbayar = tambahBulanPeriode_(periodeAwal, jumlahBulanLunas);
-    const labelSaldoAkhir = saldoAkhir > 0
-      ? `Saldo Titipan / Lebih Bayar Rp ${saldoAkhir.toLocaleString('id-ID')} (${bulanBelumTerbayar} Belum Terbayar)`
-      : `Lunas s/d ${jumlahBulanLunas > 0 ? daftarPeriodeLunas[daftarPeriodeLunas.length - 1] : periodeAwal} (Rp 0)`;
     if (jurnalRows.length > 0) simpanBanyakBarisByHeader(sheetSplit, jurnalRows);
-    simpanSaldoRumahIPL_(ssIpl, blok, noRumah, saldoAkhir, idTrx, waktuVerif);
-    const ringkasanStr = ringkasanParts.length > 0 ? ringkasanParts.join(' | ') : `Titipan Saldo Rp ${saldoAkhir.toLocaleString('id-ID')}`;
+    simpanSaldoRumahIPL_(ssIpl, blok, noRumah, saldoAkhir, idTrx, waktuVerif, sisaKurangTarifBaru, sisaKurangTarifBaru > 0 ? infoSaldoLama.ketPenyesuaian : '');
+    const hasilKomp = kompensasiOtomatisSaldoTitipanUnit_(ssIpl, blok, noRumah, auth.nama, waktuVerif, `Verifikasi ${idTrx}`);
+    const saldoSetelahKomp = hasilKomp.sisaTitipan;
+    const totalBulanLunasFinal = jumlahBulanLunas + (hasilKomp.bulanTerlunasi || 0);
+    const bulanBelumTerbayar = tambahBulanPeriode_(periodeAwal, totalBulanLunasFinal);
+    const bagianLabelSaldo = new Array();
+    if (saldoSetelahKomp > 0) {
+      bagianLabelSaldo.push(`Saldo Titipan / Lebih Bayar Rp ${saldoSetelahKomp.toLocaleString('id-ID')} (${bulanBelumTerbayar} Belum Terbayar)`);
+    } else {
+      const akhirLunasTampil = totalBulanLunasFinal > 0 ? tambahBulanPeriode_(periodeAwal, totalBulanLunasFinal - 1) : periodeAwal;
+      bagianLabelSaldo.push(`Lunas s/d ${akhirLunasTampil} (Rp 0)`);
+    }
+    if (sisaKurangTarifBaru > 0) {
+      bagianLabelSaldo.push(`Sisa Kurang Bayar Tarif Rp ${sisaKurangTarifBaru.toLocaleString('id-ID')}`);
+    }
+    const labelSaldoAkhir = bagianLabelSaldo.join(' | ');
+    const ringkasanStr = ringkasanParts.length > 0 ? ringkasanParts.join(' | ') : `Titipan Saldo Rp ${saldoSetelahKomp.toLocaleString('id-ID')}`;
     simpanBarisByHeader(sheetIpl, found._rowNum, {
       Periode_IPL: "'" + periodeLabel, Status_Verifikasi: 'Terverifikasi', Verifikator: verifikatorInfo,
       Rincian_Split_Pos: ringkasanStr, Saldo_Akhir_Rumah: labelSaldoAkhir
@@ -339,14 +400,31 @@ function batalkanVerifikasiIPL(authNik, authPin, idTrx, alasanBatal) {
       const sheetSplit = getOrCreateRincianSplitSheet_(ssIpl);
       const rowsSplitTrx = bacaTabelByHeader(sheetSplit).filter(r => r['ID_Transaksi'] === idTrx);
       let totalPosDibatalkan = 0;
+      let totalPenyesuaianDibatalkan = 0;
+      let ketPenyesuaianDipulihkan = '';
       for (let i = rowsSplitTrx.length - 1; i >= 0; i--) {
-        totalPosDibatalkan += parseInt(String(rowsSplitTrx[i]['Nominal_Pos'] || '0').replace(/\D/g, ''), 10) || 0;
+        const nomRow = parseInt(String(rowsSplitTrx[i]['Nominal_Pos'] || '0').replace(/\D/g, ''), 10) || 0;
+        const jnsRow = String(rowsSplitTrx[i]['Jenis_Pembayaran'] || '').toUpperCase();
+        const posName = String(rowsSplitTrx[i]['Nama_Pos'] || '');
+        totalPosDibatalkan += nomRow;
+        if (jnsRow === 'PENYESUAIAN_TARIF' || posName.toLowerCase().includes('penyesuaian tarif')) {
+          totalPenyesuaianDibatalkan += nomRow;
+          const mKet = posName.match(/\(([^)]+)\)/);
+          if (mKet) ketPenyesuaianDipulihkan = mKet[1];
+        }
         sheetSplit.deleteRow(rowsSplitTrx[i]._rowNum);
       }
       const nominalTransfer = parseInt(String(found['Nominal'] || '0').replace(/\D/g, ''), 10) || 0;
       const selisihTrxIni = nominalTransfer - totalPosDibatalkan;
-      const saldoSekarang = getSaldoRumahIPL_(ssIpl, blok, noRumah).saldo;
-      simpanSaldoRumahIPL_(ssIpl, blok, noRumah, Math.max(0, saldoSekarang - selisihTrxIni), `BATAL-${idTrx}`, waktuBatal);
+      const infoSaldoSkrg = getSaldoRumahIPL_(ssIpl, blok, noRumah);
+      const kurangTarifPulih = infoSaldoSkrg.kurangBayarTarif + totalPenyesuaianDibatalkan;
+      const ketPulih = infoSaldoSkrg.ketPenyesuaian || ketPenyesuaianDipulihkan;
+      simpanSaldoRumahIPL_(
+        ssIpl, blok, noRumah,
+        Math.max(0, infoSaldoSkrg.saldo - selisihTrxIni),
+        `BATAL-${idTrx}`, waktuBatal,
+        kurangTarifPulih, kurangTarifPulih > 0 ? ketPulih : ''
+      );
     }
     const infoBatal = `Dibatalkan oleh ${auth.nama} (${waktuBatal}): ${alasanBatal || '-'}`;
     simpanBarisByHeader(sheetIpl, found._rowNum, {
